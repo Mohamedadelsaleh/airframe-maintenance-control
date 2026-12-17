@@ -4,37 +4,31 @@
    Light and dark are two designed themes, not one flipped. */
 
 :root {
-  --bg: #f1f7f4;
-  --surface: #fafefb;
-  --elevated: #ffffff;
-  --text: #19201c;
-  --muted: #5e6561;
-  --accent: #677000;
+  --bg: #f4f5f6;
+  --surface: #ffffff;
+  --band: #eceef0;
+  --rule: #dde0e3;
+  --border: #dde0e3;
+  --border-strong: #7e8489;
+  --text: #15181a;
+  --muted: #575e64;
+  --accent: #b3341f;
   --accent-ink: #ffffff;
-  --border: #d5dbd7;
-  --border-strong: #878d89;
-  --rule: #e6ebe8;
-  --ok: #207f3f;
-  --warn: #8a5200;
-  --bad: #c5403e;
-  --tint: rgba(103, 112, 0, 0.07);
+  --tint: rgba(21, 24, 26, 0.035);
 }
 
 [data-theme="dark"] {
-  --bg: #0b0f0d;
-  --surface: #141816;
-  --elevated: #1d221f;
-  --text: #ebf2ee;
-  --muted: #99a19c;
-  --accent: #9ca742;
-  --accent-ink: #0b0c0e;
-  --border: #2e3330;
-  --border-strong: #5d625f;
-  --rule: #232624;
-  --ok: #429c5a;
-  --warn: #e3a44a;
-  --bad: #da534f;
-  --tint: rgba(156, 167, 66, 0.1);
+  --bg: #121415;
+  --surface: #1a1d1e;
+  --band: #222627;
+  --rule: #2a2e30;
+  --border: #2a2e30;
+  --border-strong: #6b7175;
+  --text: #e9eced;
+  --muted: #9ba1a5;
+  --accent: #f0715c;
+  --accent-ink: #141516;
+  --tint: rgba(233, 236, 237, 0.05);
 }
 
 * { box-sizing: border-box; }
@@ -99,7 +93,7 @@ h2 { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: 
 .board th { text-align: left; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 10px 12px; border-bottom: 1px solid var(--border-strong); }
 .board td { padding: 16px 12px; border-bottom: 1px solid var(--rule); vertical-align: middle; font-variant-numeric: tabular-nums; }
 .board tr:hover td { background: var(--tint); }
-.board tr[data-state="aog"] td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.board tr[data-state="aog"] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .board tr { animation: rise 0.42s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
 .board tr:nth-child(2) { animation-delay: 0.04s; }
 .board tr:nth-child(3) { animation-delay: 0.08s; }
@@ -110,14 +104,14 @@ h2 { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: 
 .tail-mark { font-weight: 600; letter-spacing: 0.01em; text-decoration: none; font-variant-numeric: tabular-nums; }
 .tail-mark:hover { color: var(--accent); }
 .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 7px; border: 1px solid var(--border-strong); border-radius: 3px; color: var(--muted); }
-.chip[data-s="A"] { color: var(--bad); border-color: var(--bad); }
-.chip[data-s="B"] { color: var(--warn); border-color: var(--warn); }
+.chip[data-s="A"] { color: var(--accent); border-color: var(--accent); }
+.chip[data-s="B"] { color: var(--muted); border-color: var(--border-strong); }
 .state { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; }
-.state[data-s="aog"] { color: var(--bad); }
-.state[data-s="check"] { color: var(--warn); }
-.state[data-s="serviceable"] { color: var(--ok); }
+.state[data-s="aog"] { color: var(--accent); }
+.state[data-s="check"] { color: var(--text); }
+.state[data-s="serviceable"] { color: var(--muted); }
 .bar { height: 3px; background: var(--rule); border-radius: 2px; overflow: hidden; }
-.bar > i { display: block; height: 100%; background: var(--accent); }
+.bar > i { display: block; height: 100%; background: var(--border-strong); }
 
 /* Tail page and forms keep their structure, restyled to the same system. */
 .ledger { border-top: 1px solid var(--border-strong); }
@@ -132,8 +126,8 @@ button.primary { background: var(--accent); color: var(--accent-ink); border: 0;
 button.ghost { background: transparent; border: 1px solid var(--border-strong); color: var(--text); border-radius: 4px; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; display: inline-block; }
 button.ghost[data-active] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .tag { font-size: 11px; padding: 2px 6px; border: 1px solid var(--border-strong); border-radius: 3px; color: var(--muted); }
-.tag[data-s="A"] { color: var(--bad); border-color: var(--bad); }
-.tag[data-s="B"] { color: var(--warn); border-color: var(--warn); }
+.tag[data-s="A"] { color: var(--accent); border-color: var(--accent); }
+.tag[data-s="B"] { color: var(--muted); border-color: var(--border-strong); }
 a { color: inherit; }
 
 /* Pending state while a route loads. */
