@@ -45,7 +45,7 @@ export default async function Fleet() {
         </div>
         <div className="figure">
           <div className="figure-label">On ground</div>
-          <div className="figure-value" style={aog ? { color: "var(--bad)" } : undefined}>
+          <div className="figure-value" style={aog ? { color: "var(--accent)" } : undefined}>
             {aog}
           </div>
           <div className="figure-note">severity A</div>
