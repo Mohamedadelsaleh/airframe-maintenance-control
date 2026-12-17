@@ -8,6 +8,11 @@ export default async function Fleet() {
   const open = defects.filter((d) => d.status !== "closed");
   const aog = ac.filter((a) => a.status === "aog").length;
   const soonest = [...ac].sort((a, b) => a.aCheckDueDate.localeCompare(b.aCheckDueDate))[0];
+  const soonestLabel = new Date(`${soonest.aCheckDueDate}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
 
   const byTail = new Map<string, typeof open>();
   for (const d of open) byTail.set(d.tail, [...(byTail.get(d.tail) ?? []), d]);
@@ -47,7 +52,7 @@ export default async function Fleet() {
         </div>
         <div className="figure">
           <div className="figure-label">Next A-check</div>
-          <div className="figure-value">{soonest.aCheckDueDate.slice(8)}</div>
+          <div className="figure-value">{soonestLabel}</div>
           <div className="figure-note num">
             {soonest.tail} · {soonest.aCheckDueDate}
           </div>
