@@ -18,22 +18,15 @@ Numeral gate: Source Serif 4 passed in section 20.3. Instrument Sans is not in t
 
 ## Colour
 
-Two designed themes, not one flipped. Tokens live in `src/app/globals.css` and nowhere else.
+60-30-10, the rule he set and the reason the first palette was rejected on 17 December: a tinted ground spends the whole 60% on a colour and leaves nothing to carry meaning.
 
-| Role | Light | Dark |
-|---|---|---|
-| Background | `#F1F7F4` | `#0B0F0D` |
-| Surface | `#FAFEFB` | `#141816` |
-| Elevated | `#FFFFFF` | `#1D221F` |
-| Text | `#19201C` | `#EBF2EE` |
-| Muted | `#5E6561` | `#99A19C` |
-| Accent | `#677000` | `#9CA742` |
-| Label on accent | `#FFFFFF` | `#0B0C0E` |
-| Border | `#D5DBD7` | `#2E3330` |
-| Border strong | `#878D89` | `#5D625F` |
-| Rule | `#E6EBE8` | `#232624` |
+- **60% ground**, near-neutral and untinted: `#F4F5F6` light, `#121415` dark. A paper white and a deep charcoal, chosen for a desk-side console read.
+- **30% structural**, neutral-leaning, for bands, rules and table furniture: band `#ECEEF0`, rule `#DDE0E3`, border strong `#7E8489` light; band `#222627`, rule `#2A2E30`, border strong `#6B7175` dark.
+- **10% accent**, one colour drawn from the domain: the grounding red, `#B3341F` light and `#F0715C` dark, on which the label is `#FFFFFF` and `#141516`. It appears in exactly three places: AOG, severity A, and the active tab. Everything in a normal state stays neutral, so red never becomes decoration.
 
-Status colours carry meaning and are never the only signal: every chip also carries a word.
+Tokens live in `src/app/globals.css` and nowhere else. Two themes, designed separately, not one flipped.
+
+Measured: light text 16.3:1, muted 6.0:1, accent as text 5.6:1, label on accent 6.1:1, border strong 3.5:1. Dark text 15.6:1, muted 7.1:1, accent as text 6.4:1, label on accent 6.3:1, border strong 3.7:1.
 
 ## Composition
 
