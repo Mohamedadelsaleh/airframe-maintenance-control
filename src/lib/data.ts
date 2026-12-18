@@ -1,4 +1,5 @@
-import { getDb, type Aircraft, type Defect, type HourLog } from "./db";
+import { getDb, ensureIndexes, type Aircraft, type Defect, type HourLog, type Owned, type SessionDoc } from "./db";
+import { SESSION_REFRESH_MS, SESSION_TTL_MS, getSessionId } from "./session";
 
 export const SEED_AIRCRAFT: Aircraft[] = [
   { tail: "G-OLNT", type: "ATR 72-600", hours: 18422.4, cycles: 14210, aCheckDueHours: 18500, aCheckDueDate: "2026-12-27", status: "serviceable" },
@@ -14,42 +15,90 @@ export const SEED_DEFECTS: Defect[] = [
   { tail: "G-OLNZ", ref: "DEF-0401", title: "Left windshield heat element replaced, ops check sat", severity: "C", raisedAt: "2026-12-09", status: "closed" },
 ];
 
-export async function ensureSeed() {
+export type Scope = { owner: string; db: NonNullable<Awaited<ReturnType<typeof getDb>>> };
+
+export function expiryFrom(now: Date = new Date()): Date {
+  return new Date(now.getTime() + SESSION_TTL_MS);
+}
+
+/**
+ * Resolves the visitor's scope. Returns null when there is no database or no signed
+ * session, in which case callers serve the read-only seed.
+ */
+export async function scope(): Promise<Scope | null> {
   const db = await getDb();
-  if (!db) return;
-  const aircraft = db.collection<Aircraft>("aircraft");
-  if ((await aircraft.countDocuments()) === 0) {
-    await aircraft.insertMany(SEED_AIRCRAFT);
-    await db.collection<Defect>("defects").insertMany(SEED_DEFECTS);
-    await db.collection<HourLog>("hourLogs").insertMany(
-      SEED_AIRCRAFT.map((a) => ({ tail: a.tail, at: new Date().toISOString(), hours: a.hours, cycles: a.cycles, by: "line" }))
-    );
+  if (!db) return null;
+  const owner = await getSessionId();
+  if (!owner) return null;
+  await ensureIndexes(db);
+  await ensureSeed(owner, db);
+  return { owner, db };
+}
+
+/** Gives a session its own copy of the demo fleet the first time it is seen, and keeps it alive. */
+export async function ensureSeed(owner: string, db: Scope["db"]): Promise<void> {
+  const now = new Date();
+  const expiresAt = expiryFrom(now);
+  const sessions = db.collection<SessionDoc>("sessions");
+  const existing = await sessions.findOne({ _id: owner });
+
+  if (!existing) {
+    await sessions
+      .updateOne({ _id: owner }, { $setOnInsert: { createdAt: now, expiresAt } }, { upsert: true })
+      .catch(() => undefined);
+  } else if (existing.expiresAt.getTime() - now.getTime() < SESSION_TTL_MS - SESSION_REFRESH_MS) {
+    await sessions.updateOne({ _id: owner }, { $set: { expiresAt } });
   }
+
+  const aircraft = db.collection<Aircraft & Owned>("aircraft");
+  if ((await aircraft.countDocuments({ owner })) > 0) return;
+
+  // Unique per-owner keys make a duplicate clone impossible if two requests race here.
+  await aircraft.insertMany(
+    SEED_AIRCRAFT.map((a) => ({ ...a, owner, expiresAt })),
+    { ordered: false }
+  ).catch(() => undefined);
+  await db.collection<Defect & Owned>("defects").insertMany(
+    SEED_DEFECTS.map((d) => ({ ...d, owner, expiresAt })),
+    { ordered: false }
+  ).catch(() => undefined);
+  await db.collection<HourLog & Owned>("hourLogs").insertMany(
+    SEED_AIRCRAFT.map((a) => ({ tail: a.tail, at: now.toISOString(), hours: a.hours, cycles: a.cycles, by: "line", owner, expiresAt })),
+    { ordered: false }
+  ).catch(() => undefined);
+
+  await sessions.updateOne({ _id: owner }, { $set: { seededAt: now } }).catch(() => undefined);
 }
 
 export async function fleet(): Promise<Aircraft[]> {
-  const db = await getDb();
-  if (!db) return SEED_AIRCRAFT;
-  await ensureSeed();
-  return db.collection<Aircraft>("aircraft").find().sort({ tail: 1 }).toArray();
+  const s = await scope();
+  if (!s) return SEED_AIRCRAFT;
+  return s.db.collection<Aircraft & Owned>("aircraft").find({ owner: s.owner }).sort({ tail: 1 }).toArray();
 }
 
 export async function aircraftByTail(tail: string): Promise<Aircraft | null> {
-  const db = await getDb();
-  if (!db) return SEED_AIRCRAFT.find((a) => a.tail === tail) ?? null;
-  await ensureSeed();
-  return db.collection<Aircraft>("aircraft").findOne({ tail });
+  const s = await scope();
+  if (!s) return SEED_AIRCRAFT.find((a) => a.tail === tail) ?? null;
+  return s.db.collection<Aircraft & Owned>("aircraft").findOne({ owner: s.owner, tail });
 }
 
 export async function defectsFor(tail?: string): Promise<Defect[]> {
-  const db = await getDb();
-  if (!db) return SEED_DEFECTS.filter((d) => !tail || d.tail === tail);
-  await ensureSeed();
-  return db.collection<Defect>("defects").find(tail ? { tail } : {}).sort({ raisedAt: -1 }).toArray();
+  const s = await scope();
+  if (!s) return SEED_DEFECTS.filter((d) => !tail || d.tail === tail);
+  return s.db
+    .collection<Defect & Owned>("defects")
+    .find(tail ? { owner: s.owner, tail } : { owner: s.owner })
+    .sort({ raisedAt: -1 })
+    .toArray();
 }
 
 export async function hourLogs(tail: string): Promise<HourLog[]> {
-  const db = await getDb();
-  if (!db) return [];
-  return db.collection<HourLog>("hourLogs").find({ tail }).sort({ at: -1 }).limit(8).toArray();
+  const s = await scope();
+  if (!s) return [];
+  return s.db
+    .collection<HourLog & Owned>("hourLogs")
+    .find({ owner: s.owner, tail })
+    .sort({ at: -1 })
+    .limit(8)
+    .toArray();
 }
