@@ -1,5 +1,10 @@
 import Link from "next/link";
+import { Plus } from "lucide-react";
+
 import { fleet, defectsFor } from "@/lib/data";
+import { FleetTable, type FleetRow } from "@/components/fleet-table";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
 
@@ -14,110 +19,76 @@ export default async function Fleet() {
     timeZone: "UTC",
   });
 
-  const byTail = new Map<string, typeof open>();
-  for (const d of open) byTail.set(d.tail, [...(byTail.get(d.tail) ?? []), d]);
+  const rows: FleetRow[] = ac.map((a) => {
+    const list = open.filter((d) => d.tail === a.tail);
+    const worst = list.some((d) => d.severity === "A") ? "A" : list.some((d) => d.severity === "B") ? "B" : list.length ? "C" : null;
+    return {
+      tail: a.tail,
+      type: a.type,
+      hours: a.hours,
+      aCheckDueHours: a.aCheckDueHours,
+      aCheckDueDate: a.aCheckDueDate,
+      status: a.status,
+      openDefects: list.length,
+      worstSeverity: worst,
+    };
+  });
 
-  const worst = (list: typeof open | undefined) =>
-    list?.some((d) => d.severity === "A")
-      ? "A"
-      : list?.some((d) => d.severity === "B")
-        ? "B"
-        : "C";
+  const kpis = [
+    { label: "Aircraft", value: String(ac.length), note: "on the certificate" },
+    { label: "Open defects", value: String(open.length), note: `${defects.length - open.length} closed` },
+    { label: "On ground", value: String(aog), note: "severity A", alert: aog > 0 },
+    { label: "Next A-check", value: soonestLabel, note: `${soonest.tail} · ${soonest.aCheckDueDate}` },
+  ];
 
   return (
-    <main className="wrap">
-      <h1>Fleet airworthiness</h1>
-      <p className="sub">
-        {ac.length} aircraft on the certificate. Hours are airframe totals; the bar runs to the next
-        A-check.
-      </p>
-
-      <div className="figures">
-        <div className="figure">
-          <div className="figure-label">Aircraft</div>
-          <div className="figure-value">{ac.length}</div>
-          <div className="figure-note">on the certificate</div>
-        </div>
-        <div className="figure">
-          <div className="figure-label">Open defects</div>
-          <div className="figure-value">{open.length}</div>
-          <div className="figure-note">{defects.length - open.length} closed</div>
-        </div>
-        <div className="figure">
-          <div className="figure-label">On ground</div>
-          <div className="figure-value" style={aog ? { color: "var(--accent)" } : undefined}>
-            {aog}
+    <main className="flex-1">
+      <div className="border-b">
+        <div className="flex flex-wrap items-end justify-between gap-4 px-4 py-6 md:px-8">
+          <div>
+            <h1 className="font-serif text-3xl font-bold tracking-tight md:text-4xl">Fleet airworthiness</h1>
+            <p className="text-muted-foreground mt-1 text-sm">
+              Hours are airframe totals. The register is sorted by the next A-check until you sort it.
+            </p>
           </div>
-          <div className="figure-note">severity A</div>
-        </div>
-        <div className="figure">
-          <div className="figure-label">Next A-check</div>
-          <div className="figure-value">{soonestLabel}</div>
-          <div className="figure-note num">
-            {soonest.tail} · {soonest.aCheckDueDate}
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/defects">Defect register</Link>
+            </Button>
+            <Button size="sm" asChild>
+              <Link href={`/tail/${soonest.tail}`}>
+                <Plus className="size-4" /> Log hours
+              </Link>
+            </Button>
           </div>
         </div>
       </div>
 
-      <h2>The board</h2>
-      <table className="board">
-        <thead>
-          <tr>
-            <th>Tail</th>
-            <th>Type</th>
-            <th>Airframe hrs</th>
-            <th>Next A-check</th>
-            <th>Defects</th>
-            <th>State</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ac.map((a) => {
-            const span = Math.max(1, a.aCheckDueHours - a.hours);
-            const pct = Math.min(100, Math.max(3, 100 - Math.round((span / 250) * 100)));
-            const list = byTail.get(a.tail) ?? [];
-            return (
-              <tr key={a.tail} data-state={a.status}>
-                <td>
-                  <Link href={`/tail/${a.tail}`} className="tail-mark">
-                    {a.tail}
-                  </Link>
-                </td>
-                <td className="muted">{a.type}</td>
-                <td className="num">{a.hours.toFixed(1)}</td>
-                <td>
-                  <div className="num" style={{ fontSize: 13 }}>
-                    {a.aCheckDueDate}
-                  </div>
-                  <div className="bar" style={{ marginTop: 6 }}>
-                    <i style={{ width: `${pct}%` }} />
-                  </div>
-                </td>
-                <td>
-                  {list.length ? (
-                    <span className="chip" data-s={worst(list)}>
-                      {list.length} open
-                    </span>
-                  ) : (
-                    <span className="muted">none</span>
-                  )}
-                </td>
-                <td>
-                  <span className="state" data-s={a.status}>
-                    {a.status}
-                  </span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="space-y-6 px-4 py-6 md:px-8">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {kpis.map((k) => (
+            <Card key={k.label} className="gap-1 py-4">
+              <CardHeader className="gap-0">
+                <CardDescription className="text-[11px] uppercase tracking-wider">{k.label}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className={k.alert ? "text-2xl font-semibold tabular-nums text-destructive md:text-3xl" : "text-2xl font-semibold tabular-nums md:text-3xl"}>
+                  {k.value}
+                </div>
+                <p className="text-muted-foreground mt-0.5 text-xs">{k.note}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
 
-      <p style={{ marginTop: 20 }}>
-        <Link className="ghost" href="/defects">
-          Open the defect register
-        </Link>
-      </p>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-medium">The board</h2>
+            <span className="text-muted-foreground text-xs">{rows.length} aircraft</span>
+          </div>
+          <FleetTable data={rows} />
+        </div>
+      </div>
     </main>
   );
 }
