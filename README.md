@@ -19,7 +19,21 @@ It answers three questions on one screen: which aircraft are fit to fly, what is
 
 ### Status, 18 December 2026
 
-The interface is finished and live, and the data layer behind it is real. MongoDB Atlas holds the records, a database user scoped to read and write one database does the work, the connection string is set for both Production and Preview, and a write made through the app's own form survives a reload. The four aircraft and four defects you see were created by the app's own `ensureSeed` on first read, not typed into a fixture that the app bypasses.
+The interface is finished and live, and the data layer behind it is real. MongoDB Atlas holds the records, a database user scoped to read and write one database does the work, and the connection string is set for both Production and Preview. Every visitor gets their own copy: the first read clones the four aircraft, four defects and four tech-log entries into that session's scope, and a write made through the app's own form survives a reload in that browser and reaches nobody else. The copy is created by the app's own `ensureSeed` on first read, not typed into a fixture that the app bypasses.
+
+## The data model
+
+One MongoDB database, five collections, and every maintenance document belongs to exactly one visitor.
+
+- **`aircraft`, `defects`, `hourLogs`** are the record. Each document carries an `owner` (the visitor's session id) and an `expiresAt`.
+- **`sessions`** holds one row per visitor: when the copy was made, when it expires, and when the seed was cloned.
+- **Indexes** are created by the app on first use: a unique `owner + tail` on aircraft and `owner + ref` on defects, an `owner + at` index on the tech log, and a TTL index on `expiresAt` in all four collections.
+
+A visit works like this. A proxy in front of the app reads the `af_session` cookie. If it is missing or its signature does not match, the proxy mints a random id, signs it with HMAC-SHA256 and sets it `httpOnly`, `SameSite=Lax`, `Secure` in production, valid for seven days. The signed value is also stamped on a request header so the very first render, before the browser has stored anything, already knows its scope. A value the client supplies is never trusted: the signature is checked on every request and the header is always overwritten.
+
+The first read for a session clones the seeded fleet into that session's scope. Every read filters on `owner`, and every write stamps it. Both server actions derive the session themselves from the signed cookie, so the scope never comes from the form, and a write must also name a tail that exists inside that session, so a crafted form cannot reach another visitor's aircraft.
+
+Cleanup is the database's job. Every document carries `expiresAt`, each collection has a TTL index on it, and Mongo's TTL monitor sweeps about once a minute, so a session untouched for seven days deletes itself. Reading a session renews it, at most once a day, so the window slides while someone is using it. A session is thirteen small documents, roughly three kilobytes, so the ceiling sits far above any realistic demo traffic on the free 512 MB tier, and nothing accumulates.
 
 ---
 
@@ -50,6 +64,10 @@ No component library look is inherited: the palette, the radius, the density and
 
 **The phone layout that broke silently.** The mobile bar was rendered inside the flex row that also held the content, so on a 390px viewport the page was pushed off-screen and the figures collapsed into slivers. It built cleanly and looked fine on a desktop screenshot. It was caught by rendering at phone width and looking at the pixels, which is now part of the check before anything ships.
 
+**A public write with no gate behind it.** The first version of the aircraft page shipped its two forms as server actions that wrote straight into the shared records. Nothing in the action asked who was calling, so any visitor could raise a severity A defect on a tail and ground an aircraft for everyone who opened the link afterwards. Making the app read-only would have been the easy fix and the wrong one: a demo you cannot click is a screenshot.
+
+The fix is a scope rather than a lock. Each visitor gets a signed session cookie and their own copy of the data, and the check lives inside the action, because a check in the component is decoration: a form posts to the action's own endpoint and never has to come from the page. Three parts were not obvious. The first request has no cookie yet, so the proxy has to hand the render its scope before the browser has stored anything. A first visit that arrives twice at once can clone twice, which a unique key per owner and tail makes impossible. And abandoned sessions would fill a free database, which a TTL index on every document settles. The proof is two browsers on the same tail: one grounded with a new defect and 1.4 hours logged, the other untouched.
+
 ---
 
 ## The numbers
@@ -61,7 +79,7 @@ Measured on the production deployment, 18 December 2026.
 - Contrast: body text **16.3:1** light and **15.6:1** dark; muted text 6.0:1 and 7.1:1; the red as text 5.6:1 and 6.4:1.
 - **6** sortable columns on the board; **3** routes plus a not-found page; **7** owned UI components.
 - Seed data: **4** aircraft, **4** defects, three aircraft types, created by the app on first read.
-- Proof that writes persist: G-OLNT reads **18,423.9** hours on the live site against **18,422.4** in the seed, from a tech-log entry made through the form.
+- Proof of isolation: two browser sessions on the same tail. One raised a severity A defect and logged 1.4 hours, so G-OLNT reads **18,423.8** hours and state **AOG** there; the other still reads **18,422.4** hours, state serviceable, with no such defect.
 
 ---
 
@@ -74,6 +92,8 @@ npm run dev      # http://localhost:3000
 
 Optional: set `MONGODB_URI` (and `MONGODB_DB`, default `airframe`) to read and write a real database. Without it the app runs on the seed file and says so.
 
+The session cookie is signed with `SESSION_SECRET`. If it is not set, the key is derived from `MONGODB_URI`, so a preview works without extra setup; set a dedicated secret of 32 characters or more wherever the cookie protects real data. Rotating the secret simply gives every visitor a fresh copy.
+
 ```bash
 npm run build    # production build, TypeScript checked
 ```
@@ -82,7 +102,7 @@ npm run build    # production build, TypeScript checked
 
 ## Deploying
 
-Vercel builds every pull request as a preview and deploys `main` to production on merge. Two environment variables are needed in both Production and Preview: `MONGODB_URI` and `MONGODB_DB`.
+Vercel builds every pull request as a preview and deploys `main` to production on merge. Environment variables in both Production and Preview: `MONGODB_URI` and `MONGODB_DB`, and `SESSION_SECRET` for a signing key separate from the database URI.
 
 If a deployment has to be started by hand: **Deployments, then the "..." menu at the top right, then Create Deployment, then branch `main`**, which resolves as Production. The row-level **Redeploy** button fails silently on this project, with no error and no deployment, so do not spend an hour on it.
 

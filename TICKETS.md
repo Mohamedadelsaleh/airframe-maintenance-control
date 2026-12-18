@@ -3,6 +3,9 @@ https://github.com/users/Mohamedadelsaleh/projects/3
 
 The queue itself lives in section 30.2 of the Web Development Plan. Every week below is a milestone, and every item is an issue linked into the board.
 
+## Unplanned - the public write boundary (18 December 2026) - 1 ticket
+Ticket #78, fixed on branch `feat/session-sandbox`, pull request #77. Per-visitor session scope with a signed cookie, TTL cleanup, sandbox notice, README pair updated. Not part of a weekly increment; it closes before the app is shared.
+
 ## Week 1 - accounts and roles (21-27 December 2026) - 3 stories, 6 tickets
 Epic #1. Stories #7, #8, #9. Tickets #10, #11, #12, #13, #14, #15.
 
