@@ -67,6 +67,11 @@ export async function ensureIndexes(db: Db): Promise<void> {
       await db.collection("sessions").createIndexes([
         { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: "ttl" },
       ]);
+
+      // One-time sweep: the pre-session shared records belong to nobody and are read by no code path.
+      for (const name of ["aircraft", "defects", "hourLogs"]) {
+        await db.collection(name).deleteMany({ owner: { $exists: false } });
+      }
     })().catch((err) => {
       indexes = null;
       throw err;

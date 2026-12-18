@@ -41,8 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AppSidebar />
           <div className="flex min-w-0 flex-1 flex-col">
             <p className="text-muted-foreground border-b bg-muted/40 px-4 py-2 text-xs md:px-8">
-              Sandbox copy. The fleet, defects and tech log on this screen are yours alone: what you log or raise is
-              saved for your browser and never reaches anyone else&apos;s.
+              Demo data. This fleet is your own copy, and anything you log or raise stays in your browser.
             </p>
             {children}
           </div>
