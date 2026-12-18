@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+
 import { aircraftByTail, defectsFor, hourLogs } from "@/lib/data";
 import { logHours, raiseDefect } from "@/app/actions";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -9,106 +17,191 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
   const { tail } = await params;
   const ac = await aircraftByTail(tail);
   if (!ac) notFound();
+
   const [defects, logs] = await Promise.all([defectsFor(tail), hourLogs(tail)]);
   const toCheck = ac.aCheckDueHours - ac.hours;
   const days = Math.round((new Date(ac.aCheckDueDate).getTime() - Date.now()) / 86400000);
 
   return (
-    <main className="wrap">
-      <div style={{ display: "flex", alignItems: "baseline", gap: 12, marginTop: 26, flexWrap: "wrap" }}>
-        <h1 style={{ margin: 0 }}>{ac.tail}</h1>
-        <span style={{ fontSize: 13, color: "var(--muted)" }}>{ac.type}</span>
-        <span className="num" style={{ fontSize: 12, color: ac.status === "aog" ? "var(--bad)" : ac.status === "check" ? "var(--accent)" : "var(--ok)" }}>
-          {ac.status.toUpperCase()}
-        </span>
-        <Link href="/" className="ghost" style={{ marginLeft: "auto" }}>Back to fleet</Link>
+    <main className="flex-1">
+      <div className="border-b">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-6 md:px-8">
+          <div className="flex flex-wrap items-baseline gap-3">
+            <h1 className="font-serif text-3xl font-bold tracking-tight tabular-nums md:text-4xl">{ac.tail}</h1>
+            <span className="text-muted-foreground text-sm">{ac.type}</span>
+            <Badge variant={ac.status === "aog" ? "alert" : "outline"} className="uppercase tracking-wider">
+              {ac.status}
+            </Badge>
+          </div>
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/">Back to fleet</Link>
+          </Button>
+        </div>
       </div>
 
-      <div className="grid2" style={{ marginTop: 18 }}>
-        <section>
-          <h2>Defects</h2>
-          <div className="ledger">
-            {defects.map((d) => (
-              <div key={d.ref} style={{ padding: "11px 14px", borderTop: "1px solid var(--line)" }}>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <span className="num" style={{ fontSize: 12 }}>{d.ref}</span>
-                  <span className="tag" data-s={d.severity}>SEV {d.severity}</span>
-                  <span className="num" style={{ fontSize: 11, color: "var(--muted)", marginLeft: "auto" }}>{d.raisedAt}</span>
-                  <span className="num" style={{ fontSize: 11, color: "var(--muted)" }}>{d.status}</span>
+      <div className="grid gap-6 px-4 py-6 md:px-8 lg:grid-cols-[1.6fr_1fr]">
+        <div className="space-y-6">
+          <section className="space-y-3">
+            <h2 className="text-sm font-medium">Defects</h2>
+            <div className="rounded-lg border bg-card">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>Ref</TableHead>
+                    <TableHead>Sev</TableHead>
+                    <TableHead>Description</TableHead>
+                    <TableHead>Raised</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {defects.length ? (
+                    defects.map((d) => (
+                      <TableRow key={d.ref}>
+                        <TableCell className="text-muted-foreground tabular-nums">{d.ref}</TableCell>
+                        <TableCell>
+                          <Badge variant={d.severity === "A" ? "alert" : "outline"}>SEV {d.severity}</Badge>
+                        </TableCell>
+                        <TableCell className="whitespace-normal">{d.title}</TableCell>
+                        <TableCell className="text-muted-foreground tabular-nums">{d.raisedAt}</TableCell>
+                        <TableCell
+                          className={cn(
+                            "text-xs font-medium uppercase tracking-wider",
+                            d.status === "open" ? "text-destructive" : "text-muted-foreground",
+                          )}
+                        >
+                          {d.status}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={5} className="h-20 text-center text-muted-foreground">
+                        No defects raised on this tail.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </section>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Raise a defect</CardTitle>
+              <CardDescription>Severity A grounds the aircraft immediately.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form action={raiseDefect} className="grid gap-3 sm:grid-cols-[1fr_180px]">
+                <input type="hidden" name="tail" value={ac.tail} />
+                <div className="space-y-1.5">
+                  <label htmlFor="title" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    Description
+                  </label>
+                  <Input id="title" name="title" required placeholder="e.g. Nose wheel shimmy on landing" />
                 </div>
-                <div style={{ fontSize: 13, marginTop: 4 }}>{d.title}</div>
-              </div>
-            ))}
-            {defects.length === 0 && <div style={{ padding: 14, fontSize: 13, color: "var(--muted)" }}>No defects raised on this tail.</div>}
-          </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="severity" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    Severity
+                  </label>
+                  <Select id="severity" name="severity" defaultValue="C">
+                    <option value="A">A — grounding</option>
+                    <option value="B">B — MEL, short</option>
+                    <option value="C">C — next check</option>
+                    <option value="D">D — monitor</option>
+                  </Select>
+                </div>
+                <div className="sm:col-span-2">
+                  <Button type="submit" size="sm">
+                    Raise defect
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
 
-          <h2>Raise a defect</h2>
-          <form action={raiseDefect} className="ledger" style={{ padding: 14 }}>
-            <input type="hidden" name="tail" value={ac.tail} />
-            <div className="field">
-              <label htmlFor="title">Description</label>
-              <input id="title" name="title" required placeholder="e.g. Nose wheel shimmy on landing" />
-            </div>
-            <div className="field" style={{ maxWidth: 180 }}>
-              <label htmlFor="severity">Severity</label>
-              <select id="severity" name="severity" defaultValue="C">
-                <option value="A">A — grounding</option>
-                <option value="B">B — MEL, short</option>
-                <option value="C">C — next check</option>
-                <option value="D">D — monitor</option>
-              </select>
-            </div>
-            <button className="primary" type="submit">Raise defect</button>
-          </form>
-        </section>
-
-        <aside>
-          <h2>Due</h2>
-          <div className="ledger" style={{ padding: 16 }}>
-            <div className="num" style={{ fontSize: 34, letterSpacing: "-0.03em" }}>{toCheck.toFixed(1)}</div>
-            <div style={{ fontSize: 12, color: "var(--muted)" }}>hours to A-check · {days} days</div>
-            <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Due</CardTitle>
+              <CardDescription>Distance to the next A-check</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
               <div>
-                <div className="num" style={{ fontSize: 18 }}>{ac.hours.toFixed(1)}</div>
-                <div style={{ fontSize: 11, color: "var(--muted)" }}>airframe hours</div>
+                <div className="text-3xl font-semibold tabular-nums">{toCheck.toFixed(1)}</div>
+                <div className="text-muted-foreground text-xs">hours to A-check · {days} days</div>
               </div>
-              <div>
-                <div className="num" style={{ fontSize: 18 }}>{ac.cycles}</div>
-                <div style={{ fontSize: 11, color: "var(--muted)" }}>cycles</div>
+              <div className="grid grid-cols-2 gap-4 border-t pt-4">
+                <div>
+                  <div className="text-lg font-medium tabular-nums">{ac.hours.toFixed(1)}</div>
+                  <div className="text-muted-foreground text-xs">airframe hours</div>
+                </div>
+                <div>
+                  <div className="text-lg font-medium tabular-nums">{ac.cycles}</div>
+                  <div className="text-muted-foreground text-xs">cycles</div>
+                </div>
               </div>
-            </div>
-          </div>
+            </CardContent>
+          </Card>
 
-          <h2>Log hours</h2>
-          <form action={logHours} className="ledger" style={{ padding: 14 }}>
-            <input type="hidden" name="tail" value={ac.tail} />
-            <div className="field">
-              <label htmlFor="hours">Hours flown</label>
-              <input id="hours" name="hours" type="number" step="0.1" min="0.1" required placeholder="1.4" className="num" />
-            </div>
-            <div className="field">
-              <label htmlFor="cycles">Cycles</label>
-              <input id="cycles" name="cycles" type="number" step="1" min="0" required placeholder="2" className="num" />
-            </div>
-            <div className="field">
-              <label htmlFor="by">Logged by</label>
-              <input id="by" name="by" defaultValue="line" />
-            </div>
-            <button className="primary" type="submit">Add to tech log</button>
-          </form>
+          <Card>
+            <CardHeader>
+              <CardTitle>Log hours</CardTitle>
+              <CardDescription>Adds to the tech log and the airframe total.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form action={logHours} className="space-y-3">
+                <input type="hidden" name="tail" value={ac.tail} />
+                <div className="space-y-1.5">
+                  <label htmlFor="hours" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    Hours flown
+                  </label>
+                  <Input id="hours" name="hours" type="number" step="0.1" min="0.1" required placeholder="1.4" className="tabular-nums" />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="cycles" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    Cycles
+                  </label>
+                  <Input id="cycles" name="cycles" type="number" step="1" min="0" required placeholder="2" className="tabular-nums" />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="by" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    Logged by
+                  </label>
+                  <Input id="by" name="by" defaultValue="line" />
+                </div>
+                <Button type="submit" size="sm">
+                  Add to tech log
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
 
-          <h2>Tech log</h2>
-          <div className="ledger">
-            {logs.map((l, i) => (
-              <div key={i} className="ledger-row" style={{ gridTemplateColumns: "1fr 1fr 1fr", fontSize: 12 }}>
-                <span className="num">{l.hours.toFixed(1)}</span>
-                <span className="num">{l.cycles}</span>
-                <span className="num" style={{ color: "var(--muted)" }}>{l.at.slice(0, 16).replace("T", " ")}</span>
-              </div>
-            ))}
-            {logs.length === 0 && <div style={{ padding: 14, fontSize: 13, color: "var(--muted)" }}>Nothing logged yet.</div>}
-          </div>
-        </aside>
+          <Card>
+            <CardHeader>
+              <CardTitle>Tech log</CardTitle>
+              <CardDescription>Last eight entries</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {logs.length ? (
+                <div className="space-y-2">
+                  {logs.map((l, i) => (
+                    <div key={i} className="flex items-baseline justify-between border-b pb-1.5 text-sm last:border-0">
+                      <span className="tabular-nums">{l.hours.toFixed(1)}</span>
+                      <span className="tabular-nums text-muted-foreground">{l.cycles}</span>
+                      <span className="text-muted-foreground tabular-nums text-xs">
+                        {l.at.slice(0, 16).replace("T", " ")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-muted-foreground text-sm">Nothing logged yet.</p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </main>
   );
