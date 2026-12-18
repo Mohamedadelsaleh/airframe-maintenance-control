@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Source_Serif_4, Instrument_Sans } from "next/font/google";
 import "./globals.css";
-import { TabNav } from "./tab-nav";
-import { ThemeToggle } from "./theme-toggle";
+import { AppSidebar } from "@/components/app-sidebar";
 
 const display = Source_Serif_4({
   subsets: ["latin"],
@@ -30,21 +29,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       data-theme="light"
+      data-project="airframe"
       suppressHydrationWarning
       className={`${display.variable} ${ui.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: boot }} />
       </head>
-      <body>
-        <header className="head">
-          <div className="head-in">
-            <span className="brand">Airframe</span>
-            <TabNav />
-            <ThemeToggle />
-          </div>
-        </header>
-        {children}
+      <body className="bg-background text-foreground antialiased">
+        <div className="flex min-h-svh">
+          <AppSidebar />
+          <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+        </div>
       </body>
     </html>
   );
