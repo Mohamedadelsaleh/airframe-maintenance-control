@@ -28,6 +28,14 @@ Tokens live in `src/app/globals.css` and nowhere else. Two themes, designed sepa
 
 Measured: light text 16.3:1, muted 6.0:1, accent as text 5.6:1, label on accent 6.1:1, border strong 3.5:1. Dark text 15.6:1, muted 7.1:1, accent as text 6.4:1, label on accent 6.3:1, border strong 3.7:1.
 
+## Component base
+
+shadcn/ui, themed through CSS variables so the machinery is shared and the identity is not. Primitives in `src/components/ui` are shadcn's own code, copied in: button, badge, table, card, input, select, skeleton. The fleet and defect tables are TanStack Data Tables with real column definitions, sorting on every column that can be sorted, and empty and loading states.
+
+Per-project variables in `src/app/globals.css`: `--radius` (0.375rem here, a console, not a consumer app), the palette roles above, and the faces through `--font-sans` and `--font-serif`. A different project changes these variables and its block composition, not the components.
+
+Layout is a shadcn dashboard block: a fixed sidebar with the depot mark and two sections, a page header with actions, a row of four KPI cards, then the board. On a phone the sidebar becomes a sheet behind a menu button, the KPI cards go two-up, and the tables scroll horizontally.
+
 ## Composition
 
 The previous build was a card beside a table: the arrangement four of the last five apps already had. This one is a band of four figures over a single full-width board, no side rail and no cards. The defects for a tail sit in the row that names the tail, so the page answers "what is wrong with this aircraft" without a second column to cross-read.
