@@ -37,7 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: boot }} />
       </head>
       <body className="bg-background text-foreground antialiased">
-        <div className="flex min-h-svh">
+        <div className="flex min-h-svh flex-col md:flex-row">
           <AppSidebar />
           <div className="flex min-w-0 flex-1 flex-col">{children}</div>
         </div>
