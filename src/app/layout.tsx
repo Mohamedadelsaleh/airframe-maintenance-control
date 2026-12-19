@@ -41,7 +41,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AppSidebar />
           <div className="flex min-w-0 flex-1 flex-col">
             <p className="text-muted-foreground border-b bg-muted/40 px-4 py-2 text-xs md:px-8">
-              Demo data. This fleet is your own copy, and anything you log or raise stays in your browser.
+              Demo data. Your changes are saved to a private copy tied to this browser session, and nobody else sees
+              them.
             </p>
             {children}
           </div>

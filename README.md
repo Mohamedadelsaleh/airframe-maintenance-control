@@ -19,7 +19,7 @@ It answers three questions on one screen: which aircraft are fit to fly, what is
 
 ### Status, 18 December 2026
 
-The interface is finished and live, and the data layer behind it is real. MongoDB Atlas holds the records, a database user scoped to read and write one database does the work, and the connection string is set for both Production and Preview. Every visitor gets their own copy: the first read clones the four aircraft, four defects and four tech-log entries into that session's scope, and a write made through the app's own form survives a reload in that browser and reaches nobody else. The copy is created by the app's own `ensureSeed` on first read, not typed into a fixture that the app bypasses.
+The interface is finished and live, and the data layer behind it is real. MongoDB Atlas holds the records, a database user scoped to read and write one database does the work, and the connection string is set for both Production and Preview. Every visitor gets their own copy: the first read clones the four aircraft, four defects and four tech-log entries into that session's scope, and a write made through the app's own form survives a reload in that browser and nobody else sees it. The copy is created by the app's own `ensureSeed` on first read, not typed into a fixture that the app bypasses.
 
 ## The data model
 
@@ -32,6 +32,8 @@ One MongoDB database, five collections, and every maintenance document belongs t
 A visit works like this. A proxy in front of the app reads the `af_session` cookie. If it is missing or its signature does not match, the proxy mints a random id, signs it with HMAC-SHA256 and sets it `httpOnly`, `SameSite=Lax`, `Secure` in production, valid for seven days. The signed value is also stamped on a request header so the very first render, before the browser has stored anything, already knows its scope. A value the client supplies is never trusted: the signature is checked on every request and the header is always overwritten.
 
 The first read for a session clones the seeded fleet into that session's scope. Every read filters on `owner`, and every write stamps it. Both server actions derive the session themselves from the signed cookie, so the scope never comes from the form, and a write must also name a tail that exists inside that session, so a crafted form cannot reach another visitor's aircraft.
+
+Every screen says it in one line: "Demo data. Your changes are saved to a private copy tied to this browser session, and nobody else sees them."
 
 Cleanup is the database's job. Every document carries `expiresAt`, each collection has a TTL index on it, and Mongo's TTL monitor sweeps about once a minute, so a session untouched for seven days deletes itself. Reading a session renews it, at most once a day, so the window slides while someone is using it. A session is thirteen small documents, roughly three kilobytes, so the ceiling sits far above any realistic demo traffic on the free 512 MB tier, and nothing accumulates.
 
