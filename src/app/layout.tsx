@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Source_Serif_4, Instrument_Sans } from "next/font/google";
 import "./globals.css";
 import { AppSidebar } from "@/components/app-sidebar";
+import { currentUser } from "@/lib/auth";
+import { ROLE_LABEL } from "@/lib/user-token";
 
 const display = Source_Serif_4({
   subsets: ["latin"],
@@ -24,7 +26,8 @@ export const metadata: Metadata = {
 
 const boot = `try{var t=localStorage.getItem('af-theme');if(t==='night')t='dark';if(t==='day')t='light';if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}`;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const user = await currentUser();
   return (
     <html
       lang="en"
@@ -38,12 +41,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="bg-background text-foreground antialiased">
         <div className="flex min-h-svh flex-col md:flex-row">
-          <AppSidebar />
+          {user ? <AppSidebar user={{ name: user.name, role: ROLE_LABEL[user.role], email: user.email }} /> : null}
           <div className="flex min-w-0 flex-1 flex-col">
-            <p className="text-muted-foreground border-b bg-muted/40 px-4 py-2 text-xs md:px-8">
-              Demo data. Your changes are saved to a private copy tied to this browser session, and nobody else sees
-              them.
-            </p>
+            {user ? (
+              <p className="text-muted-foreground border-b bg-muted/40 px-4 py-2 text-xs md:px-8">
+                Demo data. Your changes are saved to a private copy tied to this browser session, and nobody else sees
+                them.
+              </p>
+            ) : null}
             {children}
           </div>
         </div>

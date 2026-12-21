@@ -34,14 +34,16 @@ export type Defect = {
   raisedAt: string;
   status: "open" | "deferred" | "closed";
   melDue?: string;
+  raisedBy?: string;
+  raisedByRole?: string;
 };
 
-export type HourLog = { tail: string; at: string; hours: number; cycles: number; by: string };
+export type HourLog = { tail: string; at: string; hours: number; cycles: number; by: string; byRole?: string };
 
 /** Every document written by a visitor carries the scope it belongs to and its expiry. */
 export type Owned = { owner: string; expiresAt: Date };
 
-export type SessionDoc = { _id: string; createdAt: Date; expiresAt: Date; seededAt?: Date };
+export type SessionDoc = { _id: string; createdAt: Date; expiresAt: Date; seededAt?: Date; userId?: string | null };
 
 let indexes: Promise<void> | null = null;
 
@@ -66,7 +68,9 @@ export async function ensureIndexes(db: Db): Promise<void> {
       ]);
       await db.collection("sessions").createIndexes([
         { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: "ttl" },
+        { key: { userId: 1 }, name: "user" },
       ]);
+      await db.collection("users").createIndexes([{ key: { email: 1 }, unique: true, name: "email" }]);
 
       // One-time sweep: the pre-session shared records belong to nobody and are read by no code path.
       for (const name of ["aircraft", "defects", "hourLogs"]) {
