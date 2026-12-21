@@ -11,22 +11,25 @@ It answers three questions on one screen: which aircraft are fit to fly, what is
 
 ## What it does today
 
+**Sign-in.** The app opens on a sign-in page, and nothing else is reachable without an account. Three demo accounts ship with it, one per role, all with the password `airframe-demo`: `planner@airframe.demo` (planner), `engineer@airframe.demo` (engineer), `certifying@airframe.demo` (certifying staff). The accounts are printed on the sign-in page because this is a public demo, not a private system.
+
 **Fleet board (home).** Four aircraft with airframe hours, type, the date of the next A-check and a state of serviceable, in check, or on ground. Four figures sit above the table: aircraft on the certificate, open defects, aircraft on ground, and the next A-check due. Every column sorts, so the planner can order the fleet by hours, by the next check, or by how many defects a tail is carrying.
 
 **Defect register.** Every defect raised on the certificate, newest first, filterable by severity from A (grounding) to D (monitor). Severity A is the only thing on the screen allowed to use the accent colour, because it is the only thing that means an aircraft cannot fly.
 
 **One aircraft.** A page per tail: its defects, a form to raise a new one, the hours remaining to the next A-check in both hours and days, a form to log hours and cycles, and the last eight tech-log entries.
 
-### Status, 18 December 2026
+### Status, 21 December 2026
 
-The interface is finished and live, and the data layer behind it is real. MongoDB Atlas holds the records, a database user scoped to read and write one database does the work, and the connection string is set for both Production and Preview. Every visitor gets their own copy: the first read clones the four aircraft, four defects and four tech-log entries into that session's scope, and a write made through the app's own form survives a reload in that browser and nobody else sees it. The copy is created by the app's own `ensureSeed` on first read, not typed into a fixture that the app bypasses.
+The interface is finished and live, the data layer behind it is real, and the app now has accounts, three roles and a name on every write. Sign-in and sign-out are enforced on the server: a signed-in browser is the only thing that reaches the fleet, and signing out revokes the session in the database, not only in the browser. MongoDB Atlas holds the records, a database user scoped to read and write one database does the work, and the connection string is set for both Production and Preview. Every visitor gets their own copy: the first read clones the four aircraft, four defects and four tech-log entries into that session's scope, and a write made through the app's own form survives a reload in that browser and nobody else sees it. The copy is created by the app's own `ensureSeed` on first read, not typed into a fixture that the app bypasses.
 
 ## The data model
 
 One MongoDB database, five collections, and every maintenance document belongs to exactly one visitor.
 
 - **`aircraft`, `defects`, `hourLogs`** are the record. Each document carries an `owner` (the visitor's session id) and an `expiresAt`.
-- **`sessions`** holds one row per visitor: when the copy was made, when it expires, and when the seed was cloned.
+- **`sessions`** holds one row per visitor: when the copy was made, when it expires, when the seed was cloned, and which account is signed in on it.
+- **`users`** holds the three demo accounts: a scrypt hash (N=16384, r=8, p=1), a per-user salt, the parameters, a name and a role. No password is ever stored, logged or echoed.
 - **Indexes** are created by the app on first use: a unique `owner + tail` on aircraft and `owner + ref` on defects, an `owner + at` index on the tech log, and a TTL index on `expiresAt` in all four collections.
 
 A visit works like this. A proxy in front of the app reads the `af_session` cookie. If it is missing or its signature does not match, the proxy mints a random id, signs it with HMAC-SHA256 and sets it `httpOnly`, `SameSite=Lax`, `Secure` in production, valid for seven days. The signed value is also stamped on a request header so the very first render, before the browser has stored anything, already knows its scope. A value the client supplies is never trusted: the signature is checked on every request and the header is always overwritten.
@@ -34,6 +37,8 @@ A visit works like this. A proxy in front of the app reads the `af_session` cook
 The first read for a session clones the seeded fleet into that session's scope. Every read filters on `owner`, and every write stamps it. Both server actions derive the session themselves from the signed cookie, so the scope never comes from the form, and a write must also name a tail that exists inside that session, so a crafted form cannot reach another visitor's aircraft.
 
 Every screen says it in one line: "Demo data. Your changes are saved to a private copy tied to this browser session, and nobody else sees them."
+
+Identity is a second signed cookie (`af_user`) carrying the account, its role and the time it was issued. The signature is checked on every request, and the session row must still name that account, which is what makes sign-out a real revocation rather than a deleted cookie. The server actions derive the actor from that cookie, never from the form.
 
 Cleanup is the database's job. Every document carries `expiresAt`, each collection has a TTL index on it, and Mongo's TTL monitor sweeps about once a minute, so a session untouched for seven days deletes itself. Reading a session renews it, at most once a day, so the window slides while someone is using it. A session is thirteen small documents, roughly three kilobytes, so the ceiling sits far above any realistic demo traffic on the free 512 MB tier, and nothing accumulates.
 
@@ -70,6 +75,8 @@ No component library look is inherited: the palette, the radius, the density and
 
 The fix is a scope rather than a lock. Each visitor gets a signed session cookie and their own copy of the data, and the check lives inside the action, because a check in the component is decoration: a form posts to the action's own endpoint and never has to come from the page. Three parts were not obvious. The first request has no cookie yet, so the proxy has to hand the render its scope before the browser has stored anything. A first visit that arrives twice at once can clone twice, which a unique key per owner and tail makes impossible. And abandoned sessions would fill a free database, which a TTL index on every document settles. The proof is two browsers on the same tail: one grounded with a new defect and 1.4 hours logged, the other untouched.
 
+**A role you cannot talk your way out of.** Hiding a button is not a permission. The form on the aircraft page posts to the action's own endpoint, so the guard has to live in the action: logging hours needs the engineer or planner role, raising a defect needs engineer or certifying, and a refusal is a refusal, not a silent success. The page still hides what a role cannot use and says which role you are signed in as, but that is courtesy, not security. The same lesson runs through sign-in: a failed attempt gives one message whether the email exists or not, and a missing account still costs a dummy hash so the answer cannot be timed.
+
 ---
 
 ## The numbers
@@ -81,6 +88,8 @@ Measured on the production deployment, 18 December 2026.
 - Contrast: body text **16.3:1** light and **15.6:1** dark; muted text 6.0:1 and 7.1:1; the red as text 5.6:1 and 6.4:1.
 - **6** sortable columns on the board; **3** routes plus a not-found page; **7** owned UI components.
 - Seed data: **4** aircraft, **4** defects, three aircraft types, created by the app on first read.
+- **3** roles, **3** demo accounts, one password, **2** signed cookies per browser (scope and identity).
+- Proof that a role is enforced: signed in as the planner, the raise-defect form is replaced by a sentence naming the role, and the action refuses a forged post regardless.
 - Proof of isolation: two browser sessions on the same tail. One raised a severity A defect and logged 1.4 hours, so G-OLNT reads **18,423.8** hours and state **AOG** there; the other still reads **18,422.4** hours, state serviceable, with no such defect.
 
 ---
@@ -118,6 +127,6 @@ The queue itself lives in section 30.2 of the Web Development Plan, and the next
 
 ## Where it is going
 
-Next: connect the database so writes persist, then accounts and roles (planner, engineer, certifying staff), work orders, certifying sign-off with an append-only audit trail, MEL deferrals with computed expiry, parts and stock against work orders, and reliability per tail and per component.
+Accounts and roles are done. Next: work orders, certifying sign-off with an append-only audit trail, MEL deferrals with computed expiry, parts and stock against work orders, and reliability per tail and per component.
 
 The order is deliberate. A maintenance system is genuinely multi-role, and a signed release with an audit trail that survives an argument about who released an aircraft is the part that proves the engineering.
