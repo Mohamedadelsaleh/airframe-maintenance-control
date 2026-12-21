@@ -51,6 +51,7 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
                     <TableHead>Sev</TableHead>
                     <TableHead>Description</TableHead>
                     <TableHead>Raised</TableHead>
+                    <TableHead>By</TableHead>
                     <TableHead>Status</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -64,6 +65,7 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
                         </TableCell>
                         <TableCell className="whitespace-normal">{d.title}</TableCell>
                         <TableCell className="text-muted-foreground tabular-nums">{d.raisedAt}</TableCell>
+                        <TableCell className="text-muted-foreground whitespace-nowrap">{d.raisedBy ?? "seed"}</TableCell>
                         <TableCell
                           className={cn(
                             "text-xs font-medium uppercase tracking-wider",
@@ -76,7 +78,7 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
                     ))
                   ) : (
                     <TableRow>
-                      <TableCell colSpan={5} className="h-20 text-center text-muted-foreground">
+                      <TableCell colSpan={6} className="h-20 text-center text-muted-foreground">
                         No defects raised on this tail.
                       </TableCell>
                     </TableRow>
@@ -165,12 +167,6 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
                   </label>
                   <Input id="cycles" name="cycles" type="number" step="1" min="0" required placeholder="2" className="tabular-nums" />
                 </div>
-                <div className="space-y-1.5">
-                  <label htmlFor="by" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    Logged by
-                  </label>
-                  <Input id="by" name="by" defaultValue="line" />
-                </div>
                 <Button type="submit" size="sm">
                   Add to tech log
                 </Button>
@@ -190,6 +186,7 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
                     <div key={i} className="flex items-baseline justify-between border-b pb-1.5 text-sm last:border-0">
                       <span className="tabular-nums">{l.hours.toFixed(1)}</span>
                       <span className="tabular-nums text-muted-foreground">{l.cycles}</span>
+                      <span className="text-muted-foreground truncate text-xs">{l.by}</span>
                       <span className="text-muted-foreground tabular-nums text-xs">
                         {l.at.slice(0, 16).replace("T", " ")}
                       </span>

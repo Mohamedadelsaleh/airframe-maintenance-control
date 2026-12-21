@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Menu, Plane, ShieldAlert, X } from "lucide-react";
 
+import { signOut } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/app/theme-toggle";
 import { cn } from "@/lib/utils";
@@ -14,7 +15,7 @@ const NAV = [
   { href: "/defects", label: "Defects", icon: ShieldAlert },
 ];
 
-export function AppSidebar() {
+export function AppSidebar({ user }: { user: { name: string; role: string; email: string } }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
 
@@ -55,7 +56,16 @@ export function AppSidebar() {
           </span>
         </div>
         <div className="flex-1 p-3">{nav}</div>
-        <div className="border-t p-3">
+        <div className="space-y-3 border-t p-3">
+          <div className="px-1">
+            <div className="truncate text-sm font-medium">{user.name}</div>
+            <div className="text-muted-foreground truncate text-xs">{user.role}</div>
+          </div>
+          <form action={signOut}>
+            <Button type="submit" variant="outline" size="sm" className="w-full">
+              Sign out
+            </Button>
+          </form>
           <ThemeToggle />
         </div>
       </aside>
@@ -82,6 +92,17 @@ export function AppSidebar() {
               </Button>
             </div>
             {nav}
+            <div className="mt-auto space-y-3 border-t p-1 pt-3">
+              <div>
+                <div className="truncate text-sm font-medium">{user.name}</div>
+                <div className="text-muted-foreground truncate text-xs">{user.role}</div>
+              </div>
+              <form action={signOut}>
+                <Button type="submit" variant="outline" size="sm" className="w-full">
+                  Sign out
+                </Button>
+              </form>
+            </div>
           </div>
         </div>
       )}

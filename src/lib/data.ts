@@ -9,10 +9,10 @@ export const SEED_AIRCRAFT: Aircraft[] = [
 ];
 
 export const SEED_DEFECTS: Defect[] = [
-  { tail: "G-OMBA", ref: "DEF-0412", title: "Right main gear door rigging out of tolerance", severity: "A", raisedAt: "2026-12-14", status: "open" },
-  { tail: "G-OLNX", ref: "DEF-0409", title: "Cabin pressure controller intermittent fault code 2-14", severity: "B", raisedAt: "2026-12-13", status: "deferred", melDue: "2026-12-20" },
-  { tail: "G-OLNT", ref: "DEF-0407", title: "No.2 engine oil consumption above trend", severity: "C", raisedAt: "2026-12-12", status: "open" },
-  { tail: "G-OLNZ", ref: "DEF-0401", title: "Left windshield heat element replaced, ops check sat", severity: "C", raisedAt: "2026-12-09", status: "closed" },
+  { tail: "G-OMBA", ref: "DEF-0412", title: "Right main gear door rigging out of tolerance", severity: "A", raisedAt: "2026-12-14", status: "open", raisedBy: "seed", raisedByRole: "seed data" },
+  { tail: "G-OLNX", ref: "DEF-0409", title: "Cabin pressure controller intermittent fault code 2-14", severity: "B", raisedAt: "2026-12-13", status: "deferred", melDue: "2026-12-20", raisedBy: "seed", raisedByRole: "seed data" },
+  { tail: "G-OLNT", ref: "DEF-0407", title: "No.2 engine oil consumption above trend", severity: "C", raisedAt: "2026-12-12", status: "open", raisedBy: "seed", raisedByRole: "seed data" },
+  { tail: "G-OLNZ", ref: "DEF-0401", title: "Left windshield heat element replaced, ops check sat", severity: "C", raisedAt: "2026-12-09", status: "closed", raisedBy: "seed", raisedByRole: "seed data" },
 ];
 
 export type Scope = { owner: string; db: NonNullable<Awaited<ReturnType<typeof getDb>>> };
@@ -63,7 +63,7 @@ export async function ensureSeed(owner: string, db: Scope["db"]): Promise<void> 
     { ordered: false }
   ).catch(() => undefined);
   await db.collection<HourLog & Owned>("hourLogs").insertMany(
-    SEED_AIRCRAFT.map((a) => ({ tail: a.tail, at: now.toISOString(), hours: a.hours, cycles: a.cycles, by: "line", owner, expiresAt })),
+    SEED_AIRCRAFT.map((a) => ({ tail: a.tail, at: now.toISOString(), hours: a.hours, cycles: a.cycles, by: "seed", byRole: "seed data", owner, expiresAt })),
     { ordered: false }
   ).catch(() => undefined);
 
