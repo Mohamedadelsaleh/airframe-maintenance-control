@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { aircraftByTail, defectsFor, hourLogs } from "@/lib/data";
+import { currentUser, ROLE_LABEL } from "@/lib/auth";
 import { logHours, raiseDefect } from "@/app/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,10 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
   const { tail } = await params;
   const ac = await aircraftByTail(tail);
   if (!ac) notFound();
+
+  const user = await currentUser();
+  const canRaise = user?.role === "engineer" || user?.role === "certifying";
+  const canLog = user?.role === "engineer" || user?.role === "planner";
 
   const [defects, logs] = await Promise.all([defectsFor(tail), hourLogs(tail)]);
   const toCheck = ac.aCheckDueHours - ac.hours;
@@ -88,6 +93,7 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
             </div>
           </section>
 
+          {canRaise ? (
           <Card>
             <CardHeader>
               <CardTitle>Raise a defect</CardTitle>
@@ -121,6 +127,11 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
               </form>
             </CardContent>
           </Card>
+          ) : (
+            <p className="text-muted-foreground rounded-lg border border-dashed px-4 py-3 text-sm">
+              Raising a defect needs the engineer or certifying role. You are signed in as {user ? ROLE_LABEL[user.role] : "a guest"}.
+            </p>
+          )}
         </div>
 
         <div className="space-y-6">
@@ -147,6 +158,7 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
             </CardContent>
           </Card>
 
+          {canLog ? (
           <Card>
             <CardHeader>
               <CardTitle>Log hours</CardTitle>
@@ -173,6 +185,11 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
               </form>
             </CardContent>
           </Card>
+          ) : (
+            <p className="text-muted-foreground rounded-lg border border-dashed px-4 py-3 text-sm">
+              Logging hours needs the engineer or planner role. You are signed in as {user ? ROLE_LABEL[user.role] : "a guest"}.
+            </p>
+          )}
 
           <Card>
             <CardHeader>
