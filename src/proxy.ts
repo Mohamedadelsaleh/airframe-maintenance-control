@@ -7,6 +7,9 @@ import {
   sessionCookieOptions,
   verifySession,
 } from "@/lib/session-token";
+import { USER_COOKIE, verifyUserCookie } from "@/lib/user-token";
+
+const PUBLIC = new Set(["/sign-in", "/icon.svg", "/favicon.ico"]);
 
 export async function proxy(request: NextRequest) {
   const presented = request.cookies.get(SESSION_COOKIE)?.value;
@@ -16,6 +19,18 @@ export async function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   // Always overwrite: a client-supplied header can never pick someone else's scope.
   requestHeaders.set(SESSION_HEADER, value);
+
+  const { pathname, search } = request.nextUrl;
+  const user = await verifyUserCookie(request.cookies.get(USER_COOKIE)?.value);
+
+  if (!user && !PUBLIC.has(pathname)) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/sign-in";
+    url.search = `?next=${encodeURIComponent(pathname + search)}`;
+    const redirectResponse = NextResponse.redirect(url);
+    if (!verified) redirectResponse.cookies.set(SESSION_COOKIE, value, sessionCookieOptions());
+    return redirectResponse;
+  }
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   if (!verified) response.cookies.set(SESSION_COOKIE, value, sessionCookieOptions());
