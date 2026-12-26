@@ -33,11 +33,11 @@ export function AppSidebar({ user }: { user: { name: string; role: string; email
             className={cn(
               "flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40",
               active
-                ? "bg-secondary font-medium text-foreground"
+                ? "bg-destructive font-medium text-destructive-foreground"
                 : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
             )}
           >
-            <Icon className={cn("size-4", active ? "text-destructive" : "")} />
+            <Icon className="size-4" />
             {item.label}
           </Link>
         );

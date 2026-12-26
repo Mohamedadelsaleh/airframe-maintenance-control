@@ -22,7 +22,7 @@ Numeral gate: Source Serif 4 passed in section 20.3. Instrument Sans is not in t
 
 - **60% ground**, near-neutral and untinted: `#F4F5F6` light, `#121415` dark. A paper white and a deep charcoal, chosen for a desk-side console read.
 - **30% structural**, neutral-leaning, for bands, rules and table furniture: band `#ECEEF0`, rule `#DDE0E3`, border strong `#7E8489` light; band `#222627`, rule `#2A2E30`, border strong `#6B7175` dark.
-- **10% accent**, one colour drawn from the domain: the grounding red, `#B3341F` light and `#F0715C` dark, on which the label is `#FFFFFF` and `#141516`. It appears in exactly three places: AOG, severity A, and the active tab. Everything in a normal state stays neutral, so red never becomes decoration.
+- **10% accent**, one colour drawn from the domain: the grounding red, `#B3341F` light and `#F0715C` dark, on which the label is `#FFFFFF` and `#141516`. It appears in exactly four places: AOG, severity A, an A-check that is past its date, and the active tab. All four say the same thing, that something is wrong now, and everything in a normal state stays neutral, so red never becomes decoration. The overdue state was added on 26 December 2026 with ticket #86: a past due date is a state, not a negative number, and it needed the one colour that already means "wrong now".
 
 Tokens live in `src/app/globals.css` and nowhere else. Two themes, designed separately, not one flipped.
 
