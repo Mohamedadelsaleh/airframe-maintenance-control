@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { fleet, defectsFor } from "@/lib/data";
 import { FleetTable, type FleetRow } from "@/components/fleet-table";
 import { Button } from "@/components/ui/button";
+import { daysUntil, dueLabel } from "@/lib/due";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,8 @@ export default async function Fleet() {
   const open = defects.filter((d) => d.status !== "closed");
   const aog = ac.filter((a) => a.status === "aog").length;
   const soonest = [...ac].sort((a, b) => a.aCheckDueDate.localeCompare(b.aCheckDueDate))[0];
+  const overdue = ac.filter((a) => daysUntil(a.aCheckDueDate) < 0).sort((a, b) => a.aCheckDueDate.localeCompare(b.aCheckDueDate));
+  const soonestDays = daysUntil(soonest.aCheckDueDate);
   const soonestLabel = new Date(`${soonest.aCheckDueDate}T00:00:00Z`).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
@@ -28,6 +31,7 @@ export default async function Fleet() {
       hours: a.hours,
       aCheckDueHours: a.aCheckDueHours,
       aCheckDueDate: a.aCheckDueDate,
+      dueDays: daysUntil(a.aCheckDueDate),
       status: a.status,
       openDefects: list.length,
       worstSeverity: worst,
@@ -38,7 +42,14 @@ export default async function Fleet() {
     { label: "Aircraft", value: String(ac.length), note: "on the certificate" },
     { label: "Open defects", value: String(open.length), note: `${defects.length - open.length} closed` },
     { label: "On ground", value: String(aog), note: "severity A", alert: aog > 0 },
-    { label: "Next A-check", value: soonestLabel, note: `${soonest.tail} · ${soonest.aCheckDueDate}` },
+    overdue.length
+      ? {
+          label: "Next A-check",
+          value: `${overdue.length} overdue`,
+          note: `${overdue[0].tail} · ${dueLabel(daysUntil(overdue[0].aCheckDueDate)).text}`,
+          alert: true,
+        }
+      : { label: "Next A-check", value: soonestLabel, note: `${soonest.tail} · ${dueLabel(soonestDays).text}` },
   ];
 
   return (

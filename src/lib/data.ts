@@ -1,19 +1,67 @@
 import { getDb, ensureIndexes, type Aircraft, type Defect, type HourLog, type Owned, type SessionDoc } from "./db";
 import { SESSION_REFRESH_MS, SESSION_TTL_MS, getSessionId } from "./session";
+import { isoDay } from "./due";
 
-export const SEED_AIRCRAFT: Aircraft[] = [
-  { tail: "G-OLNT", type: "ATR 72-600", hours: 18422.4, cycles: 14210, aCheckDueHours: 18500, aCheckDueDate: "2026-12-27", status: "serviceable" },
-  { tail: "G-OLNX", type: "ATR 72-600", hours: 21108.9, cycles: 16322, aCheckDueHours: 21150, aCheckDueDate: "2026-12-19", status: "check" },
-  { tail: "G-OLNZ", type: "ATR 42-600", hours: 9841.2, cycles: 8104, aCheckDueHours: 10000, aCheckDueDate: "2027-01-14", status: "serviceable" },
-  { tail: "G-OMBA", type: "Dash 8-400", hours: 27655.7, cycles: 22018, aCheckDueHours: 27700, aCheckDueDate: "2026-12-16", status: "aog" },
+/** The demo fleet, written as day offsets so it stays plausible on any date it is seeded. */
+const AIRCRAFT_TEMPLATE: (Omit<Aircraft, "aCheckDueDate"> & { dueInDays: number })[] = [
+  { tail: "G-OLNT", type: "ATR 72-600", hours: 18422.4, cycles: 14210, aCheckDueHours: 18500, dueInDays: 1, status: "serviceable" },
+  { tail: "G-OLNX", type: "ATR 72-600", hours: 21108.9, cycles: 16322, aCheckDueHours: 21150, dueInDays: -7, status: "check" },
+  { tail: "G-OLNZ", type: "ATR 42-600", hours: 9841.2, cycles: 8104, aCheckDueHours: 10000, dueInDays: 19, status: "serviceable" },
+  { tail: "G-OMBA", type: "Dash 8-400", hours: 27655.7, cycles: 22018, aCheckDueHours: 27700, dueInDays: -10, status: "aog" },
 ];
 
-export const SEED_DEFECTS: Defect[] = [
-  { tail: "G-OMBA", ref: "DEF-0412", title: "Right main gear door rigging out of tolerance", severity: "A", raisedAt: "2026-12-14", status: "open", raisedBy: "seed", raisedByRole: "seed data" },
-  { tail: "G-OLNX", ref: "DEF-0409", title: "Cabin pressure controller intermittent fault code 2-14", severity: "B", raisedAt: "2026-12-13", status: "deferred", melDue: "2026-12-20", raisedBy: "seed", raisedByRole: "seed data" },
-  { tail: "G-OLNT", ref: "DEF-0407", title: "No.2 engine oil consumption above trend", severity: "C", raisedAt: "2026-12-12", status: "open", raisedBy: "seed", raisedByRole: "seed data" },
-  { tail: "G-OLNZ", ref: "DEF-0401", title: "Left windshield heat element replaced, ops check sat", severity: "C", raisedAt: "2026-12-09", status: "closed", raisedBy: "seed", raisedByRole: "seed data" },
+const DEFECT_TEMPLATE: (Omit<Defect, "raisedAt" | "melDue"> & { raisedInDays: number; melInDays?: number })[] = [
+  { tail: "G-OMBA", ref: "DEF-0412", title: "Right main gear door rigging out of tolerance", severity: "A", raisedInDays: -12, status: "open", raisedBy: "seed", raisedByRole: "seed data" },
+  { tail: "G-OLNX", ref: "DEF-0409", title: "Cabin pressure controller intermittent fault code 2-14", severity: "B", raisedInDays: -13, melInDays: -6, status: "deferred", raisedBy: "seed", raisedByRole: "seed data" },
+  { tail: "G-OLNT", ref: "DEF-0407", title: "No.2 engine oil consumption above trend", severity: "C", raisedInDays: -14, status: "open", raisedBy: "seed", raisedByRole: "seed data" },
+  { tail: "G-OLNZ", ref: "DEF-0401", title: "Left windshield heat element replaced, ops check sat", severity: "C", raisedInDays: -17, status: "closed", raisedBy: "seed", raisedByRole: "seed data" },
 ];
+
+/** A demo aircraft row carries the offset it was built from, so its due date can be re-anchored later. */
+export type SeedAircraft = Aircraft & { seedDueInDays?: number };
+export type SeedDefect = Defect & { seedRaisedInDays?: number; seedMelInDays?: number };
+
+export function seedAircraft(now: Date = new Date()): SeedAircraft[] {
+  return AIRCRAFT_TEMPLATE.map(({ dueInDays, ...a }) => ({ ...a, aCheckDueDate: isoDay(now, dueInDays), seedDueInDays: dueInDays }));
+}
+
+export function seedDefects(now: Date = new Date()): SeedDefect[] {
+  return DEFECT_TEMPLATE.map(({ raisedInDays, melInDays, ...d }) => ({
+    ...d,
+    raisedAt: isoDay(now, raisedInDays),
+    ...(melInDays === undefined ? {} : { melDue: isoDay(now, melInDays) }),
+    seedRaisedInDays: raisedInDays,
+    ...(melInDays === undefined ? {} : { seedMelInDays: melInDays }),
+  }));
+}
+
+/**
+ * Keeps a demo fleet plausible as the calendar moves: every seeded row is re-anchored to the
+ * offset it was built from, once a day. Only the dates move, so a visitor's own logged hours,
+ * raised defects and status changes survive.
+ */
+export async function refreshSeedDates(owner: string, db: Scope["db"], now: Date = new Date()): Promise<void> {
+  const aircraft = db.collection<SeedAircraft & Owned>("aircraft");
+  const rows = await aircraft.find({ owner }).toArray();
+  const aircraftFixes = rows
+    .filter((r) => typeof r.seedDueInDays === "number" && r.aCheckDueDate !== isoDay(now, r.seedDueInDays))
+    .map((r) => aircraft.updateOne({ owner, tail: r.tail }, { $set: { aCheckDueDate: isoDay(now, r.seedDueInDays as number) } }));
+  if (aircraftFixes.length) await Promise.all(aircraftFixes);
+
+  const defects = db.collection<SeedDefect & Owned>("defects");
+  const drows = await defects.find({ owner }).toArray();
+  const defectFixes: Promise<unknown>[] = [];
+  for (const d of drows) {
+    const set: Partial<Defect> = {};
+    if (typeof d.seedRaisedInDays === "number") set.raisedAt = isoDay(now, d.seedRaisedInDays);
+    if (typeof d.seedMelInDays === "number") set.melDue = isoDay(now, d.seedMelInDays);
+    if (!Object.keys(set).length) continue;
+    const unchanged = set.raisedAt === d.raisedAt && (set.melDue === undefined || set.melDue === d.melDue);
+    if (unchanged) continue;
+    defectFixes.push(defects.updateOne({ owner, ref: d.ref }, { $set: set }));
+  }
+  if (defectFixes.length) await Promise.all(defectFixes);
+}
 
 export type Scope = { owner: string; db: NonNullable<Awaited<ReturnType<typeof getDb>>> };
 
@@ -50,41 +98,48 @@ export async function ensureSeed(owner: string, db: Scope["db"]): Promise<void> 
     await sessions.updateOne({ _id: owner }, { $set: { expiresAt } });
   }
 
-  const aircraft = db.collection<Aircraft & Owned>("aircraft");
-  if ((await aircraft.countDocuments({ owner })) > 0) return;
+  const today = isoDay(now, 0);
+  const aircraft = db.collection<SeedAircraft & Owned>("aircraft");
+  if ((await aircraft.countDocuments({ owner })) > 0) {
+    if (!existing || existing.seedDay !== today) {
+      await refreshSeedDates(owner, db, now).catch(() => undefined);
+      await sessions.updateOne({ _id: owner }, { $set: { seedDay: today } }).catch(() => undefined);
+    }
+    return;
+  }
 
   // Unique per-owner keys make a duplicate clone impossible if two requests race here.
   await aircraft.insertMany(
-    SEED_AIRCRAFT.map((a) => ({ ...a, owner, expiresAt })),
+    seedAircraft(now).map((a) => ({ ...a, owner, expiresAt })),
     { ordered: false }
   ).catch(() => undefined);
   await db.collection<Defect & Owned>("defects").insertMany(
-    SEED_DEFECTS.map((d) => ({ ...d, owner, expiresAt })),
+    seedDefects(now).map((d) => ({ ...d, owner, expiresAt })),
     { ordered: false }
   ).catch(() => undefined);
   await db.collection<HourLog & Owned>("hourLogs").insertMany(
-    SEED_AIRCRAFT.map((a) => ({ tail: a.tail, at: now.toISOString(), hours: a.hours, cycles: a.cycles, by: "seed", byRole: "seed data", owner, expiresAt })),
+    seedAircraft(now).map((a) => ({ tail: a.tail, at: now.toISOString(), hours: a.hours, cycles: a.cycles, by: "seed", byRole: "seed data", owner, expiresAt })),
     { ordered: false }
   ).catch(() => undefined);
 
-  await sessions.updateOne({ _id: owner }, { $set: { seededAt: now } }).catch(() => undefined);
+  await sessions.updateOne({ _id: owner }, { $set: { seededAt: now, seedDay: today } }).catch(() => undefined);
 }
 
 export async function fleet(): Promise<Aircraft[]> {
   const s = await scope();
-  if (!s) return SEED_AIRCRAFT;
+  if (!s) return seedAircraft();
   return s.db.collection<Aircraft & Owned>("aircraft").find({ owner: s.owner }).sort({ tail: 1 }).toArray();
 }
 
 export async function aircraftByTail(tail: string): Promise<Aircraft | null> {
   const s = await scope();
-  if (!s) return SEED_AIRCRAFT.find((a) => a.tail === tail) ?? null;
+  if (!s) return seedAircraft().find((a) => a.tail === tail) ?? null;
   return s.db.collection<Aircraft & Owned>("aircraft").findOne({ owner: s.owner, tail });
 }
 
 export async function defectsFor(tail?: string): Promise<Defect[]> {
   const s = await scope();
-  if (!s) return SEED_DEFECTS.filter((d) => !tail || d.tail === tail);
+  if (!s) return seedDefects().filter((d) => !tail || d.tail === tail);
   return s.db
     .collection<Defect & Owned>("defects")
     .find(tail ? { owner: s.owner, tail } : { owner: s.owner })
