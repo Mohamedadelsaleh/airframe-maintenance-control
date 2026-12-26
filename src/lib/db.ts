@@ -43,7 +43,7 @@ export type HourLog = { tail: string; at: string; hours: number; cycles: number;
 /** Every document written by a visitor carries the scope it belongs to and its expiry. */
 export type Owned = { owner: string; expiresAt: Date };
 
-export type SessionDoc = { _id: string; createdAt: Date; expiresAt: Date; seededAt?: Date; userId?: string | null };
+export type SessionDoc = { _id: string; createdAt: Date; expiresAt: Date; seededAt?: Date; seedDay?: string; userId?: string | null };
 
 let indexes: Promise<void> | null = null;
 

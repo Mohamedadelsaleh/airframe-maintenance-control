@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { daysUntil, dueLabel } from "@/lib/due";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,8 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
 
   const [defects, logs] = await Promise.all([defectsFor(tail), hourLogs(tail)]);
   const toCheck = ac.aCheckDueHours - ac.hours;
-  const days = Math.round((new Date(ac.aCheckDueDate).getTime() - Date.now()) / 86400000);
+  const due = dueLabel(daysUntil(ac.aCheckDueDate));
+  const hoursPast = toCheck <= 0;
 
   return (
     <main className="flex-1">
@@ -142,8 +144,18 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <div className="text-3xl font-semibold tabular-nums">{toCheck.toFixed(1)}</div>
-                <div className="text-muted-foreground text-xs">hours to A-check · {days} days</div>
+                <div className={cn("text-3xl font-semibold tabular-nums", hoursPast && "text-destructive")}>
+                  {Math.abs(toCheck).toFixed(1)}
+                </div>
+                <div className="text-muted-foreground text-xs">{hoursPast ? "hours past A-check" : "hours to A-check"}</div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                <Badge variant={due.overdue ? "alert" : "outline"} className="uppercase tracking-wider">
+                  {due.text}
+                </Badge>
+                <span className={cn("text-xs tabular-nums", due.overdue ? "text-destructive" : "text-muted-foreground")}>
+                  A-check due {ac.aCheckDueDate}
+                </span>
               </div>
               <div className="grid grid-cols-2 gap-4 border-t pt-4">
                 <div>
@@ -198,17 +210,29 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
             </CardHeader>
             <CardContent>
               {logs.length ? (
-                <div className="space-y-2">
-                  {logs.map((l, i) => (
-                    <div key={i} className="flex items-baseline justify-between border-b pb-1.5 text-sm last:border-0">
-                      <span className="tabular-nums">{l.hours.toFixed(1)}</span>
-                      <span className="tabular-nums text-muted-foreground">{l.cycles}</span>
-                      <span className="text-muted-foreground truncate text-xs">{l.by}</span>
-                      <span className="text-muted-foreground tabular-nums text-xs">
-                        {l.at.slice(0, 16).replace("T", " ")}
-                      </span>
-                    </div>
-                  ))}
+                <div className="overflow-hidden rounded-lg border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead>Hours</TableHead>
+                        <TableHead>Cycles</TableHead>
+                        <TableHead>By</TableHead>
+                        <TableHead className="text-right">Logged (UTC)</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {logs.map((l, i) => (
+                        <TableRow key={i}>
+                          <TableCell className="tabular-nums">{l.hours.toFixed(1)}</TableCell>
+                          <TableCell className="text-muted-foreground tabular-nums">{l.cycles}</TableCell>
+                          <TableCell className="text-muted-foreground text-xs">{l.by}</TableCell>
+                          <TableCell className="text-muted-foreground text-right text-xs tabular-nums">
+                            {l.at.slice(0, 16).replace("T", " ")}Z
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 </div>
               ) : (
                 <p className="text-muted-foreground text-sm">Nothing logged yet.</p>
