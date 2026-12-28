@@ -81,7 +81,7 @@ export default async function WorkOrders() {
                       <TableHead>From</TableHead>
                       <TableHead>Assigned</TableHead>
                       <TableHead>Raised</TableHead>
-                      <TableHead className="text-right">Next move</TableHead>
+                      <TableHead className="w-[14rem] text-right">Next move</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -115,7 +115,7 @@ export default async function WorkOrders() {
                             )}
                           </TableCell>
                           <TableCell className="text-muted-foreground tabular-nums text-xs">{o.createdAt.slice(0, 10)}</TableCell>
-                          <TableCell className="text-right">
+                          <TableCell className="align-top text-right">
                             {state === "released" ? (
                               <span className={cn("text-muted-foreground text-xs")}>
                                 by {o.events.filter((e) => e.to === "released").at(-1)?.by ?? "certifying staff"}

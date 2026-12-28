@@ -23,7 +23,7 @@ export function AdvanceWorkOrder({ orderRef, state: woState, role }: { orderRef:
   const note = to && !allowed ? refusalMessage(role, woState, to) : null;
 
   return (
-    <form action={action} className="flex flex-col items-start gap-1">
+    <form action={action} className="flex w-[13rem] flex-col items-start gap-1">
       <input type="hidden" name="ref" value={orderRef} />
       <Button
         type="submit"
@@ -35,7 +35,7 @@ export function AdvanceWorkOrder({ orderRef, state: woState, role }: { orderRef:
         {pending ? "Moving…" : to ? ADVANCE_LABEL[woState] : "Released"}
       </Button>
       {note ? (
-        <p id={noteId} className="text-destructive max-w-[15rem] text-xs">
+        <p id={noteId} className="text-destructive text-xs leading-snug">
           {note}
         </p>
       ) : null}
