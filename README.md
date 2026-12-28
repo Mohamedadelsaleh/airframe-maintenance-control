@@ -27,7 +27,8 @@ The interface is finished and live, the data layer behind it is real, and the ap
 
 One MongoDB database, five collections, and every maintenance document belongs to exactly one visitor.
 
-- **`aircraft`, `defects`, `hourLogs`** are the record. Each document carries an `owner` (the visitor's session id) and an `expiresAt`.
+- **`aircraft`, `defects`, `hourLogs`, `workOrders`** are the record. Each document carries an `owner` (the visitor's session id) and an `expiresAt`.
+- **`counters`** holds one number per copy of the fleet, and it is what issues the next work order number.
 - **`sessions`** holds one row per visitor: when the copy was made, when it expires, when the seed was cloned, and which account is signed in on it.
 - **`users`** holds the three demo accounts: a scrypt hash (N=16384, r=8, p=1), a per-user salt, the parameters, a name and a role. No password is ever stored, logged or echoed.
 - **Indexes** are created by the app on first use: a unique `owner + tail` on aircraft and `owner + ref` on defects, an `owner + at` index on the tech log, and a TTL index on `expiresAt` in all four collections.
@@ -35,6 +36,8 @@ One MongoDB database, five collections, and every maintenance document belongs t
 A visit works like this. A proxy in front of the app reads the `af_session` cookie. If it is missing or its signature does not match, the proxy mints a random id, signs it with HMAC-SHA256 and sets it `httpOnly`, `SameSite=Lax`, `Secure` in production, valid for seven days. The signed value is also stamped on a request header so the very first render, before the browser has stored anything, already knows its scope. A value the client supplies is never trusted: the signature is checked on every request and the header is always overwritten.
 
 The first read for a session clones the seeded fleet into that session's scope. The seeded dates are offsets from the day the copy is made rather than fixed calendar dates: two of the four tails sit past their A-check on purpose, so the overdue state has something to show, and every seeded date is re-anchored once a day, so a visitor in January still meets a plausible fleet instead of a museum piece. A past due date reads as `overdue by 10 days` in the accent colour, on the tail page, in the `Next A-check` column and in the KPI card; it is never a bare negative number, and a check due tomorrow reads `due tomorrow`, not `0 days`. Every read filters on `owner`, and every write stamps it. Both server actions derive the session themselves from the signed cookie, so the scope never comes from the form, and a write must also name a tail that exists inside that session, so a crafted form cannot reach another visitor's aircraft.
+
+A work order is the job a defect becomes. It carries a number the server issues (WO-0001, and never the same number twice), the tail, the defect it came from when it came from one, the engineer it is assigned to, and a state. The states are open, in work, awaiting inspection and released, and a job moves one step at a time: the state it is leaving is part of the write, so two people tapping at the same moment cannot both move it. Who may move it is decided on the server, not by hiding a button: an engineer takes a job into work and sends it for inspection, a planner raises and assigns, and only certifying staff can release. A refused move comes back as a sentence on the page, which is the point of doing it on the server: the rule is visible rather than absent.
 
 Every screen says it in one line: "Demo data. Your changes are saved to a private copy tied to this browser session, and nobody else sees them."
 
