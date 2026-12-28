@@ -91,6 +91,54 @@ const WORK_ORDER_TEMPLATE: Array<{
 
 export type Scope = { owner: string; db: NonNullable<Awaited<ReturnType<typeof getDb>>> };
 
+/**
+ * The demo work orders, written for a session that has none. A session made before this week has
+ * aircraft but no work orders, so the module would open empty for everyone who visited earlier;
+ * this backfills it once, and never touches a session that already has some.
+ */
+async function seedWorkOrders(
+  owner: string,
+  db: Scope["db"],
+  now: Date,
+  expiresAt: Date
+): Promise<void> {
+  const workOrders = db.collection<WorkOrder & Owned>("workOrders");
+  if ((await workOrders.countDocuments({ owner })) > 0) return;
+
+  const rows = WORK_ORDER_TEMPLATE.map((w, i) => {
+    const at = new Date(now.getTime() + w.raisedInDays * 86400000).toISOString();
+    const events: WorkOrder["events"] = [{ at, by: "seed", role: "seed data", kind: "raised" }];
+    if (w.state !== "open") events.push({ at, by: "Tomas Reiner", role: "Engineer", kind: "state", from: "open", to: "in_work" });
+    if (w.state === "awaiting_inspection" || w.state === "released")
+      events.push({ at, by: "Tomas Reiner", role: "Engineer", kind: "state", from: "in_work", to: "awaiting_inspection" });
+    if (w.state === "released")
+      events.push({ at, by: "Aisha Kamel", role: "Certifying staff", kind: "state", from: "awaiting_inspection", to: "released" });
+    return {
+      ref: `WO-${String(i + 1).padStart(4, "0")}`,
+      seq: i + 1,
+      tail: w.tail,
+      defectRef: w.defectRef,
+      title: w.title,
+      state: w.state,
+      assignedTo: w.assignedTo,
+      assignedToName: w.assignedToName,
+      raisedBy: "seed",
+      raisedByRole: "seed data",
+      createdAt: at,
+      updatedAt: at,
+      events,
+      owner,
+      expiresAt,
+    };
+  });
+  await workOrders.insertMany(rows, { ordered: false }).catch(() => undefined);
+  await db
+    .collection<{ _id: string; seq: number }>("counters")
+    .updateOne({ _id: owner }, { $max: { seq: rows.length } }, { upsert: true })
+    .catch(() => undefined);
+}
+
+
 export function expiryFrom(now: Date = new Date()): Date {
   return new Date(now.getTime() + SESSION_TTL_MS);
 }
@@ -131,6 +179,7 @@ export async function ensureSeed(owner: string, db: Scope["db"]): Promise<void> 
       await refreshSeedDates(owner, db, now).catch(() => undefined);
       await sessions.updateOne({ _id: owner }, { $set: { seedDay: today } }).catch(() => undefined);
     }
+    await seedWorkOrders(owner, db, now, expiresAt).catch(() => undefined);
     return;
   }
 
@@ -143,37 +192,7 @@ export async function ensureSeed(owner: string, db: Scope["db"]): Promise<void> 
     seedDefects(now).map((d) => ({ ...d, owner, expiresAt })),
     { ordered: false }
   ).catch(() => undefined);
-  const seededWorkOrders = WORK_ORDER_TEMPLATE.map((w, i) => {
-    const at = new Date(now.getTime() + w.raisedInDays * 86400000).toISOString();
-    const events: WorkOrder["events"] = [{ at, by: "seed", role: "seed data", kind: "raised" }];
-    if (w.state !== "open") events.push({ at, by: "Tomas Reiner", role: "Engineer", kind: "state", from: "open", to: "in_work" });
-    if (w.state === "awaiting_inspection" || w.state === "released")
-      events.push({ at, by: "Tomas Reiner", role: "Engineer", kind: "state", from: "in_work", to: "awaiting_inspection" });
-    if (w.state === "released")
-      events.push({ at, by: "Aisha Kamel", role: "Certifying staff", kind: "state", from: "awaiting_inspection", to: "released" });
-    return {
-      ref: `WO-${String(i + 1).padStart(4, "0")}`,
-      seq: i + 1,
-      tail: w.tail,
-      defectRef: w.defectRef,
-      title: w.title,
-      state: w.state,
-      assignedTo: w.assignedTo,
-      assignedToName: w.assignedToName,
-      raisedBy: "seed",
-      raisedByRole: "seed data",
-      createdAt: at,
-      updatedAt: at,
-      events,
-      owner,
-      expiresAt,
-    };
-  });
-  await db.collection<WorkOrder & Owned>("workOrders").insertMany(seededWorkOrders, { ordered: false }).catch(() => undefined);
-  await db
-    .collection<{ _id: string; seq: number }>("counters")
-    .updateOne({ _id: owner }, { $max: { seq: seededWorkOrders.length } }, { upsert: true })
-    .catch(() => undefined);
+  await seedWorkOrders(owner, db, now, expiresAt);
 
   await db.collection<HourLog & Owned>("hourLogs").insertMany(
     seedAircraft(now).map((a) => ({ tail: a.tail, at: now.toISOString(), hours: a.hours, cycles: a.cycles, by: "seed", byRole: "seed data", owner, expiresAt })),
