@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { defectsFor } from "@/lib/data";
+import { defectsFor, workOrdersByDefect } from "@/lib/data";
 import { DefectsTable, type DefectRow } from "@/components/defects-table";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Defects({ searchParams }: { searchParams: Promise<{ sev?: string }> }) {
   const { sev } = await searchParams;
-  const all = await defectsFor();
+  const [all, byDefect] = await Promise.all([defectsFor(), workOrdersByDefect()]);
   const rows: DefectRow[] = all.map((d) => ({
     ref: d.ref,
     tail: d.tail,
@@ -18,6 +18,7 @@ export default async function Defects({ searchParams }: { searchParams: Promise<
     raisedAt: d.raisedAt,
     status: d.status,
     melDue: d.melDue,
+    woRef: byDefect[d.ref],
   }));
 
   return (

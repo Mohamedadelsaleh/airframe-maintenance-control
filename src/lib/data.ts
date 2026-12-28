@@ -1,4 +1,14 @@
-import { getDb, ensureIndexes, type Aircraft, type Defect, type HourLog, type Owned, type SessionDoc } from "./db";
+import {
+  getDb,
+  ensureIndexes,
+  type Aircraft,
+  type Defect,
+  type HourLog,
+  type Owned,
+  type SessionDoc,
+  type WorkOrder,
+  type WorkOrderState,
+} from "./db";
 import { SESSION_REFRESH_MS, SESSION_TTL_MS, getSessionId } from "./session";
 import { isoDay } from "./due";
 
@@ -63,6 +73,22 @@ export async function refreshSeedDates(owner: string, db: Scope["db"], now: Date
   if (defectFixes.length) await Promise.all(defectFixes);
 }
 
+/** The demo work orders: one per state, so every screen has something real to show. */
+const WORK_ORDER_TEMPLATE: Array<{
+  tail: string;
+  defectRef: string | null;
+  title: string;
+  state: WorkOrderState;
+  assignedTo: string | null;
+  assignedToName: string | null;
+  raisedInDays: number;
+}> = [
+  { tail: "G-OMBA", defectRef: "DEF-0412", title: "Rig the right main gear door and prove the clearance", state: "in_work", assignedTo: "engineer@airframe.demo", assignedToName: "Tomas Reiner", raisedInDays: -11 },
+  { tail: "G-OLNX", defectRef: "DEF-0409", title: "Swap the cabin pressure controller and run the leak check", state: "awaiting_inspection", assignedTo: "engineer@airframe.demo", assignedToName: "Tomas Reiner", raisedInDays: -12 },
+  { tail: "G-OMBA", defectRef: null, title: "A-check package: 500 hour items", state: "open", assignedTo: null, assignedToName: null, raisedInDays: -2 },
+  { tail: "G-OLNZ", defectRef: "DEF-0401", title: "Left windshield heat element replacement, ops check", state: "released", assignedTo: "engineer@airframe.demo", assignedToName: "Tomas Reiner", raisedInDays: -17 },
+];
+
 export type Scope = { owner: string; db: NonNullable<Awaited<ReturnType<typeof getDb>>> };
 
 export function expiryFrom(now: Date = new Date()): Date {
@@ -117,6 +143,38 @@ export async function ensureSeed(owner: string, db: Scope["db"]): Promise<void> 
     seedDefects(now).map((d) => ({ ...d, owner, expiresAt })),
     { ordered: false }
   ).catch(() => undefined);
+  const seededWorkOrders = WORK_ORDER_TEMPLATE.map((w, i) => {
+    const at = new Date(now.getTime() + w.raisedInDays * 86400000).toISOString();
+    const events: WorkOrder["events"] = [{ at, by: "seed", role: "seed data", kind: "raised" }];
+    if (w.state !== "open") events.push({ at, by: "Tomas Reiner", role: "Engineer", kind: "state", from: "open", to: "in_work" });
+    if (w.state === "awaiting_inspection" || w.state === "released")
+      events.push({ at, by: "Tomas Reiner", role: "Engineer", kind: "state", from: "in_work", to: "awaiting_inspection" });
+    if (w.state === "released")
+      events.push({ at, by: "Aisha Kamel", role: "Certifying staff", kind: "state", from: "awaiting_inspection", to: "released" });
+    return {
+      ref: `WO-${String(i + 1).padStart(4, "0")}`,
+      seq: i + 1,
+      tail: w.tail,
+      defectRef: w.defectRef,
+      title: w.title,
+      state: w.state,
+      assignedTo: w.assignedTo,
+      assignedToName: w.assignedToName,
+      raisedBy: "seed",
+      raisedByRole: "seed data",
+      createdAt: at,
+      updatedAt: at,
+      events,
+      owner,
+      expiresAt,
+    };
+  });
+  await db.collection<WorkOrder & Owned>("workOrders").insertMany(seededWorkOrders, { ordered: false }).catch(() => undefined);
+  await db
+    .collection<{ _id: string; seq: number }>("counters")
+    .updateOne({ _id: owner }, { $max: { seq: seededWorkOrders.length } }, { upsert: true })
+    .catch(() => undefined);
+
   await db.collection<HourLog & Owned>("hourLogs").insertMany(
     seedAircraft(now).map((a) => ({ tail: a.tail, at: now.toISOString(), hours: a.hours, cycles: a.cycles, by: "seed", byRole: "seed data", owner, expiresAt })),
     { ordered: false }
@@ -144,6 +202,46 @@ export async function defectsFor(tail?: string): Promise<Defect[]> {
     .collection<Defect & Owned>("defects")
     .find(tail ? { owner: s.owner, tail } : { owner: s.owner })
     .sort({ raisedAt: -1 })
+    .toArray();
+}
+
+/** Oldest first: a work order that has been open longest is the one to look at. */
+export async function workOrders(): Promise<WorkOrder[]> {
+  const s = await scope();
+  if (!s) return [];
+  return s.db.collection<WorkOrder & Owned>("workOrders").find({ owner: s.owner }).sort({ createdAt: 1 }).toArray();
+}
+
+export async function workOrdersFor(tail: string): Promise<WorkOrder[]> {
+  const s = await scope();
+  if (!s) return [];
+  return s.db
+    .collection<WorkOrder & Owned>("workOrders")
+    .find({ owner: s.owner, tail })
+    .sort({ createdAt: 1 })
+    .toArray();
+}
+
+/** defectRef -> work order ref, so a defect can show the job it became. */
+export async function workOrdersByDefect(): Promise<Record<string, string>> {
+  const s = await scope();
+  if (!s) return {};
+  const rows = await s.db
+    .collection<WorkOrder & Owned>("workOrders")
+    .find({ owner: s.owner, defectRef: { $ne: null } })
+    .project<{ defectRef: string; ref: string }>({ defectRef: 1, ref: 1, _id: 0 })
+    .toArray();
+  return Object.fromEntries(rows.filter((r) => r.defectRef).map((r) => [r.defectRef, r.ref]));
+}
+
+/** The engineers a planner can assign a job to. */
+export async function engineers(): Promise<Array<{ email: string; name: string }>> {
+  const s = await scope();
+  if (!s) return [];
+  return s.db
+    .collection<{ email: string; name: string; role: string }>("users")
+    .find({ role: "engineer" })
+    .project<{ email: string; name: string }>({ email: 1, name: 1, _id: 0 })
     .toArray();
 }
 

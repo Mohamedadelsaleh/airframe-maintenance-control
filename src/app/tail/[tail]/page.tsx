@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { aircraftByTail, defectsFor, hourLogs } from "@/lib/data";
+import { aircraftByTail, defectsFor, hourLogs, workOrdersByDefect, workOrdersFor } from "@/lib/data";
 import { currentUser, ROLE_LABEL } from "@/lib/auth";
-import { logHours, raiseDefect } from "@/app/actions";
+import { RaiseDefectForm } from "@/components/raise-defect-form";
+import { LogHoursForm } from "@/components/log-hours-form";
+import { RaiseWorkOrderForm } from "@/components/raise-work-order-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +14,7 @@ import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { daysUntil, dueLabel } from "@/lib/due";
+import { STATE_LABEL } from "@/lib/work-orders";
 
 export const dynamic = "force-dynamic";
 
@@ -23,8 +26,14 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
   const user = await currentUser();
   const canRaise = user?.role === "engineer" || user?.role === "certifying";
   const canLog = user?.role === "engineer" || user?.role === "planner";
+  const canOrder = user?.role === "planner" || user?.role === "certifying";
 
-  const [defects, logs] = await Promise.all([defectsFor(tail), hourLogs(tail)]);
+  const [defects, logs, orders, orderByDefect] = await Promise.all([
+    defectsFor(tail),
+    hourLogs(tail),
+    workOrdersFor(tail),
+    workOrdersByDefect(),
+  ]);
   const toCheck = ac.aCheckDueHours - ac.hours;
   const due = dueLabel(daysUntil(ac.aCheckDueDate));
   const hoursPast = toCheck <= 0;
@@ -60,6 +69,7 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
                     <TableHead>Raised</TableHead>
                     <TableHead>By</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Work order</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -81,11 +91,22 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
                         >
                           {d.status}
                         </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {orderByDefect[d.ref] ? (
+                            <Link href="/work-orders" className="tabular-nums underline-offset-4 hover:underline">
+                              {orderByDefect[d.ref]}
+                            </Link>
+                          ) : canOrder ? (
+                            <RaiseWorkOrderForm compact tail={ac.tail} defectRef={d.ref} defaultTitle={d.title} />
+                          ) : (
+                            <span className="text-muted-foreground text-xs">—</span>
+                          )}
+                        </TableCell>
                       </TableRow>
                     ))
                   ) : (
                     <TableRow>
-                      <TableCell colSpan={6} className="h-20 text-center text-muted-foreground">
+                      <TableCell colSpan={7} className="h-20 text-center text-muted-foreground">
                         No defects raised on this tail.
                       </TableCell>
                     </TableRow>
@@ -95,6 +116,58 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
             </div>
           </section>
 
+          <section className="space-y-3">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-sm font-medium">Work orders</h2>
+              <Link href="/work-orders" className="text-muted-foreground text-xs underline-offset-4 hover:underline">
+                All work orders
+              </Link>
+            </div>
+            <div className="rounded-lg border bg-card">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>Ref</TableHead>
+                    <TableHead>Job</TableHead>
+                    <TableHead>From</TableHead>
+                    <TableHead>Assigned</TableHead>
+                    <TableHead>State</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {orders.length ? (
+                    orders.map((o) => (
+                      <TableRow key={o.ref}>
+                        <TableCell className="text-muted-foreground tabular-nums">{o.ref}</TableCell>
+                        <TableCell className="whitespace-normal">{o.title}</TableCell>
+                        <TableCell className="text-muted-foreground tabular-nums">{o.defectRef ?? "—"}</TableCell>
+                        <TableCell className="text-muted-foreground whitespace-nowrap">
+                          {o.assignedToName ?? <span className="text-xs">Unassigned</span>}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={o.state === "released" ? "outline" : "secondary"} className="uppercase tracking-wider">
+                            {STATE_LABEL[o.state]}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-muted-foreground h-16 text-center text-sm">
+                        No work orders on this tail yet.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+            {canOrder ? (
+              <div className="rounded-lg border border-dashed p-3">
+                <RaiseWorkOrderForm tail={ac.tail} />
+              </div>
+            ) : null}
+          </section>
+
           {canRaise ? (
           <Card>
             <CardHeader>
@@ -102,31 +175,7 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
               <CardDescription>Severity A grounds the aircraft immediately.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form action={raiseDefect} className="grid gap-3 sm:grid-cols-[1fr_180px]">
-                <input type="hidden" name="tail" value={ac.tail} />
-                <div className="space-y-1.5">
-                  <label htmlFor="title" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    Description
-                  </label>
-                  <Input id="title" name="title" required placeholder="e.g. Nose wheel shimmy on landing" />
-                </div>
-                <div className="space-y-1.5">
-                  <label htmlFor="severity" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    Severity
-                  </label>
-                  <Select id="severity" name="severity" defaultValue="C">
-                    <option value="A">A — grounding</option>
-                    <option value="B">B — MEL, short</option>
-                    <option value="C">C — next check</option>
-                    <option value="D">D — monitor</option>
-                  </Select>
-                </div>
-                <div className="sm:col-span-2">
-                  <Button type="submit" size="sm">
-                    Raise defect
-                  </Button>
-                </div>
-              </form>
+              <RaiseDefectForm tail={ac.tail} />
             </CardContent>
           </Card>
           ) : (
@@ -177,24 +226,7 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
               <CardDescription>Adds to the tech log and the airframe total.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form action={logHours} className="space-y-3">
-                <input type="hidden" name="tail" value={ac.tail} />
-                <div className="space-y-1.5">
-                  <label htmlFor="hours" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    Hours flown
-                  </label>
-                  <Input id="hours" name="hours" type="number" step="0.1" min="0.1" required placeholder="1.4" className="tabular-nums" />
-                </div>
-                <div className="space-y-1.5">
-                  <label htmlFor="cycles" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    Cycles
-                  </label>
-                  <Input id="cycles" name="cycles" type="number" step="1" min="0" required placeholder="2" className="tabular-nums" />
-                </div>
-                <Button type="submit" size="sm">
-                  Add to tech log
-                </Button>
-              </form>
+              <LogHoursForm tail={ac.tail} />
             </CardContent>
           </Card>
           ) : (
