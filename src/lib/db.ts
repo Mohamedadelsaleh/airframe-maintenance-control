@@ -40,6 +40,27 @@ export type Defect = {
 
 export type HourLog = { tail: string; at: string; hours: number; cycles: number; by: string; byRole?: string };
 
+/** A work order is the job a defect becomes. Its state moves one step at a time, gated by role. */
+export type WorkOrderState = "open" | "in_work" | "awaiting_inspection" | "released";
+
+export type WorkOrderEvent = { at: string; by: string; role: string; kind: string; from?: string; to?: string };
+
+export type WorkOrder = {
+  ref: string;
+  seq: number;
+  tail: string;
+  defectRef?: string | null;
+  title: string;
+  state: WorkOrderState;
+  assignedTo?: string | null;
+  assignedToName?: string | null;
+  raisedBy?: string;
+  raisedByRole?: string;
+  createdAt: string;
+  updatedAt: string;
+  events: WorkOrderEvent[];
+};
+
 /** Every document written by a visitor carries the scope it belongs to and its expiry. */
 export type Owned = { owner: string; expiresAt: Date };
 
@@ -66,6 +87,12 @@ export async function ensureIndexes(db: Db): Promise<void> {
         { key: { owner: 1, at: -1 }, name: "owner_at" },
         { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: "ttl" },
       ]);
+      await db.collection("workOrders").createIndexes([
+        { key: { owner: 1, ref: 1 }, unique: true, name: "owner_ref" },
+        { key: { owner: 1, tail: 1, createdAt: 1 }, name: "owner_tail_created" },
+        { key: { owner: 1, state: 1, createdAt: 1 }, name: "owner_state_created" },
+        { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: "ttl" },
+      ]);
       await db.collection("sessions").createIndexes([
         { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: "ttl" },
         { key: { userId: 1 }, name: "user" },
@@ -73,7 +100,7 @@ export async function ensureIndexes(db: Db): Promise<void> {
       await db.collection("users").createIndexes([{ key: { email: 1 }, unique: true, name: "email" }]);
 
       // One-time sweep: the pre-session shared records belong to nobody and are read by no code path.
-      for (const name of ["aircraft", "defects", "hourLogs"]) {
+      for (const name of ["aircraft", "defects", "hourLogs", "workOrders"]) {
         await db.collection(name).deleteMany({ owner: { $exists: false } });
       }
     })().catch((err) => {

@@ -1,0 +1,61 @@
+"use client";
+
+import { useActionState } from "react";
+
+import { advanceWorkOrder, assignWorkOrder } from "@/app/actions";
+import { EMPTY_FORM } from "@/lib/form-state";
+import { FormMessage } from "@/components/form-message";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import { ADVANCE_LABEL, nextState } from "@/lib/work-orders";
+import type { Role } from "@/lib/user-token";
+import type { WorkOrderState } from "@/lib/db";
+
+/** The move a work order can make next, offered only to a role the server will accept. */
+export function AdvanceWorkOrder({ orderRef, state: woState, role }: { orderRef: string; state: WorkOrderState; role: Role }) {
+  const [state, action, pending] = useActionState(advanceWorkOrder, EMPTY_FORM);
+  const to = nextState(woState);
+  // The button is offered whenever there is a next state. The server decides whether this role
+  // may make the move and says so, so the gate is proven rather than hidden behind a disabled button.
+  const allowed = Boolean(to);
+
+  return (
+    <form action={action} className="flex flex-col items-start gap-1">
+      <input type="hidden" name="ref" value={orderRef} />
+      <Button type="submit" size="sm" variant={woState === "awaiting_inspection" && role === "certifying" ? "default" : "outline"} disabled={pending || !allowed}>
+        {pending ? "Moving…" : to ? ADVANCE_LABEL[woState] : "Released"}
+      </Button>
+      <FormMessage state={state} />
+    </form>
+  );
+}
+
+export function AssignWorkOrder({
+  orderRef,
+  engineers,
+  assignedTo,
+}: {
+  orderRef: string;
+  engineers: Array<{ email: string; name: string }>;
+  assignedTo?: string | null;
+}) {
+  const [state, action, pending] = useActionState(assignWorkOrder, EMPTY_FORM);
+
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="ref" value={orderRef} />
+      <Select name="engineer" defaultValue={assignedTo ?? ""} aria-label={`Assign ${orderRef}`} className="h-8 w-[150px] text-xs">
+        <option value="">Unassigned</option>
+        {engineers.map((e) => (
+          <option key={e.email} value={e.email}>
+            {e.name}
+          </option>
+        ))}
+      </Select>
+      <Button type="submit" size="sm" variant="ghost" disabled={pending}>
+        {pending ? "Saving…" : "Assign"}
+      </Button>
+      <FormMessage state={state} />
+    </form>
+  );
+}
