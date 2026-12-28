@@ -211,23 +211,35 @@ export async function raiseDefect(_prev: FormState, formData: FormData): Promise
   return { ok: `${raised} raised on ${tail}${severity === "A" ? ", and the aircraft is on ground." : "."}` };
 }
 
-/** Work order numbering is the server's: monotonic per copy of the fleet, never reused. */
+/**
+ * Work order numbering is the server's: monotonic per copy of the fleet, never reused. The counter
+ * is the fast path; if it cannot be written for any reason, the highest existing number plus one is
+ * used instead, because a numbering fault must never take the action down with it.
+ */
 async function nextWorkOrderSeq(owner: string, db: NonNullable<Awaited<ReturnType<typeof getDb>>>): Promise<number> {
-  const counters = db.collection<{ _id: string; seq: number }>("counters");
-  const res = (await counters.findOneAndUpdate(
-    { _id: owner },
-    { $inc: { seq: 1 } },
-    { upsert: true, returnDocument: "after" }
-  )) as unknown as { seq?: number; value?: { seq?: number } } | null;
-  const seq = res?.seq ?? res?.value?.seq;
-  if (typeof seq === "number") return seq;
-  const max = await db
-    .collection<WorkOrder & Owned>("workOrders")
-    .find({ owner })
-    .sort({ seq: -1 })
-    .limit(1)
-    .next();
-  return (max?.seq ?? 0) + 1;
+  const highest = async () => {
+    const top = await db
+      .collection<WorkOrder & Owned>("workOrders")
+      .find({ owner })
+      .sort({ seq: -1 })
+      .limit(1)
+      .next();
+    return (top?.seq ?? 0) + 1;
+  };
+
+  try {
+    const counters = db.collection<{ _id: string; seq: number }>("counters");
+    const res = (await counters.findOneAndUpdate(
+      { _id: owner },
+      { $inc: { seq: 1 } },
+      { upsert: true, returnDocument: "after" }
+    )) as unknown as { seq?: number; value?: { seq?: number } } | null;
+    const seq = res?.seq ?? res?.value?.seq;
+    if (typeof seq === "number" && seq > 0) return seq;
+  } catch {
+    // fall through to the record itself
+  }
+  return highest();
 }
 
 export async function raiseWorkOrder(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -288,10 +300,14 @@ export async function raiseWorkOrder(_prev: FormState, formData: FormData): Prom
       return { ok: `${ref} raised on ${tail}${defectRef ? ` from ${defectRef}` : ""}.` };
     } catch (err) {
       const code = (err as { code?: number }).code;
-      if (code !== 11000 || attempt === 4) return { error: "The work order could not be saved. Try again." };
+      if (code !== 11000) {
+        console.error("raiseWorkOrder failed", err);
+        return { error: "The work order could not be saved. Nothing was created; try again." };
+      }
+      if (attempt === 4) return { error: "The work order could not be saved. Nothing was created; try again." };
     }
   }
-  return { error: "The work order could not be saved. Try again." };
+  return { error: "The work order could not be saved. Nothing was created; try again." };
 }
 
 export async function assignWorkOrder(_prev: FormState, formData: FormData): Promise<FormState> {
