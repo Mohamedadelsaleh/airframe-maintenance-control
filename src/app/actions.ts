@@ -3,7 +3,16 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { getDb, ensureIndexes, type Aircraft, type Defect, type HourLog, type Owned } from "@/lib/db";
+import {
+  getDb,
+  ensureIndexes,
+  type Aircraft,
+  type Defect,
+  type HourLog,
+  type Owned,
+  type WorkOrder,
+  type WorkOrderState,
+} from "@/lib/db";
 import { getSessionId } from "@/lib/session";
 import { expiryFrom } from "@/lib/data";
 import {
@@ -11,14 +20,18 @@ import {
   ROLE_LABEL,
   USER_COOKIE,
   attachUserToSession,
+  currentUser,
   findUserByEmail,
   hashPassword,
-  requireUser,
   signUserCookie,
   verifyPassword,
+  type CurrentUser,
+  type Role,
   type UserDoc,
 } from "@/lib/auth";
 import { userCookieOptions } from "@/lib/user-token";
+import type { FormState } from "@/lib/form-state";
+import { STATE_LABEL, nextState, canAdvance, refusalMessage } from "@/lib/work-orders";
 
 const SEVERITIES = ["A", "B", "C", "D"] as const;
 type Severity = (typeof SEVERITIES)[number];
@@ -81,20 +94,46 @@ async function writableScope() {
   return { owner, db };
 }
 
-export async function logHours(formData: FormData) {
-  const user = await requireUser(["engineer", "planner"]);
+/**
+ * Identity first, then the roles the action was built for. A refusal comes back as a message the
+ * form shows, not as a thrown error the page swallows.
+ */
+async function gate(roles: readonly Role[]): Promise<{ user: CurrentUser } | { error: string }> {
+  const user = await currentUser();
+  if (!user) redirect("/sign-in");
+  if (!roles.includes(user.role)) {
+    return {
+      error: `This needs the ${roles.map((r) => ROLE_LABEL[r]).join(" or ")} role. You are signed in as ${ROLE_LABEL[user.role]}.`,
+    };
+  }
+  return { user };
+}
+
+export async function logHours(_prev: FormState, formData: FormData): Promise<FormState> {
+  const g = await gate(["engineer", "planner"]);
+  if ("error" in g) return { error: g.error };
+  const user = g.user;
+
   const s = await writableScope();
-  if (!s) return;
+  if (!s) return { error: "No database is configured, so nothing can be saved. The fleet you see is the seed." };
 
   const tail = String(formData.get("tail") ?? "").trim();
-  const hours = Number(formData.get("hours") ?? 0);
-  const cycles = Number(formData.get("cycles") ?? 0);
-  if (!tail || !Number.isFinite(hours) || hours <= 0 || hours > 1000) return;
-  if (!Number.isFinite(cycles) || cycles < 0 || cycles > 10000) return;
+  const rawHours = String(formData.get("hours") ?? "").trim();
+  const rawCycles = String(formData.get("cycles") ?? "").trim();
+  const hours = Number(rawHours);
+  const cycles = Number(rawCycles);
+
+  if (!tail) return { error: "Choose an aircraft first." };
+  if (!rawHours || !Number.isFinite(hours)) return { error: "Enter the hours flown as a number." };
+  if (hours <= 0) return { error: "Hours must be greater than 0." };
+  if (hours > 1000) return { error: "More than 1,000 hours in one entry is a typo. Check the figure." };
+  if (!rawCycles || !Number.isFinite(cycles)) return { error: "Enter the cycles as a number." };
+  if (cycles < 0) return { error: "Cycles cannot be negative." };
+  if (cycles > 10000) return { error: "More than 10,000 cycles in one entry is a typo. Check the figure." };
 
   const aircraft = s.db.collection<Aircraft & Owned>("aircraft");
   const owned = await aircraft.findOne({ owner: s.owner, tail }, { projection: { _id: 1 } });
-  if (!owned) return;
+  if (!owned) return { error: "That tail is not in your copy of the fleet." };
 
   const expiresAt = expiryFrom();
   await s.db.collection<HourLog & Owned>("hourLogs").insertOne({
@@ -110,25 +149,33 @@ export async function logHours(formData: FormData) {
   await aircraft.updateOne({ owner: s.owner, tail }, { $inc: { hours, cycles: Math.round(cycles) }, $set: { expiresAt } });
   revalidatePath(`/tail/${tail}`);
   revalidatePath("/");
+  return { ok: `Logged ${hours} h and ${Math.round(cycles)} cycles on ${tail}.` };
 }
 
-export async function raiseDefect(formData: FormData) {
-  const user = await requireUser(["engineer", "certifying"]);
+export async function raiseDefect(_prev: FormState, formData: FormData): Promise<FormState> {
+  const g = await gate(["engineer", "certifying"]);
+  if ("error" in g) return { error: g.error };
+  const user = g.user;
+
   const s = await writableScope();
-  if (!s) return;
+  if (!s) return { error: "No database is configured, so nothing can be saved. The fleet you see is the seed." };
 
   const tail = String(formData.get("tail") ?? "").trim();
   const title = String(formData.get("title") ?? "").trim().slice(0, 160);
   const raw = String(formData.get("severity") ?? "C");
   const severity = (SEVERITIES as readonly string[]).includes(raw) ? (raw as Severity) : null;
-  if (!tail || !title || !severity) return;
+
+  if (!tail) return { error: "Choose an aircraft first." };
+  if (!title) return { error: "Description is required. Say what is wrong in one line." };
+  if (!severity) return { error: "Choose a severity from A to D." };
 
   const aircraft = s.db.collection<Aircraft & Owned>("aircraft");
   const owned = await aircraft.findOne({ owner: s.owner, tail }, { projection: { _id: 1 } });
-  if (!owned) return;
+  if (!owned) return { error: "That tail is not in your copy of the fleet." };
 
   const defects = s.db.collection<Defect & Owned>("defects");
   const expiresAt = expiryFrom();
+  let raised: string | null = null;
 
   // The ref counter is per session, and the unique owner+ref key makes a collision safe to retry.
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -147,10 +194,11 @@ export async function raiseDefect(formData: FormData) {
         owner: s.owner,
         expiresAt,
       });
+      raised = ref;
       break;
     } catch (err) {
       const code = (err as { code?: number }).code;
-      if (code !== 11000 || attempt === 4) return;
+      if (code !== 11000 || attempt === 4) return { error: "The defect could not be saved. Try again." };
     }
   }
 
@@ -160,4 +208,163 @@ export async function raiseDefect(formData: FormData) {
   revalidatePath(`/tail/${tail}`);
   revalidatePath("/defects");
   revalidatePath("/");
+  return { ok: `${raised} raised on ${tail}${severity === "A" ? ", and the aircraft is on ground." : "."}` };
 }
+
+/** Work order numbering is the server's: monotonic per copy of the fleet, never reused. */
+async function nextWorkOrderSeq(owner: string, db: NonNullable<Awaited<ReturnType<typeof getDb>>>): Promise<number> {
+  const counters = db.collection<{ _id: string; seq: number }>("counters");
+  const res = (await counters.findOneAndUpdate(
+    { _id: owner },
+    { $inc: { seq: 1 } },
+    { upsert: true, returnDocument: "after" }
+  )) as unknown as { seq?: number; value?: { seq?: number } } | null;
+  const seq = res?.seq ?? res?.value?.seq;
+  if (typeof seq === "number") return seq;
+  const max = await db
+    .collection<WorkOrder & Owned>("workOrders")
+    .find({ owner })
+    .sort({ seq: -1 })
+    .limit(1)
+    .next();
+  return (max?.seq ?? 0) + 1;
+}
+
+export async function raiseWorkOrder(_prev: FormState, formData: FormData): Promise<FormState> {
+  const g = await gate(["planner", "certifying"]);
+  if ("error" in g) return { error: g.error };
+  const user = g.user;
+
+  const s = await writableScope();
+  if (!s) return { error: "No database is configured, so nothing can be saved." };
+
+  const tail = String(formData.get("tail") ?? "").trim();
+  const title = String(formData.get("title") ?? "").trim().slice(0, 160);
+  const defectRef = String(formData.get("defectRef") ?? "").trim() || null;
+
+  if (!tail) return { error: "Choose an aircraft first." };
+  if (!title) return { error: "Say what the job is in one line." };
+
+  const aircraft = s.db.collection<Aircraft & Owned>("aircraft");
+  if (!(await aircraft.findOne({ owner: s.owner, tail }, { projection: { _id: 1 } }))) {
+    return { error: "That tail is not in your copy of the fleet." };
+  }
+
+  if (defectRef) {
+    const defect = await s.db.collection<Defect & Owned>("defects").findOne({ owner: s.owner, ref: defectRef });
+    if (!defect) return { error: "That defect is not in your copy of the register." };
+    const existing = await s.db
+      .collection<WorkOrder & Owned>("workOrders")
+      .findOne({ owner: s.owner, defectRef });
+    if (existing) return { error: `${defectRef} is already work order ${existing.ref}.` };
+  }
+
+  const now = new Date().toISOString();
+  const expiresAt = expiryFrom();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const seq = await nextWorkOrderSeq(s.owner, s.db);
+    const ref = `WO-${String(seq).padStart(4, "0")}`;
+    try {
+      await s.db.collection<WorkOrder & Owned>("workOrders").insertOne({
+        ref,
+        seq,
+        tail,
+        defectRef,
+        title,
+        state: "open",
+        assignedTo: null,
+        assignedToName: null,
+        raisedBy: user.name,
+        raisedByRole: ROLE_LABEL[user.role],
+        createdAt: now,
+        updatedAt: now,
+        events: [{ at: now, by: user.name, role: ROLE_LABEL[user.role], kind: "raised" }],
+        owner: s.owner,
+        expiresAt,
+      });
+      revalidatePath("/work-orders");
+      revalidatePath(`/tail/${tail}`);
+      revalidatePath("/defects");
+      return { ok: `${ref} raised on ${tail}${defectRef ? ` from ${defectRef}` : ""}.` };
+    } catch (err) {
+      const code = (err as { code?: number }).code;
+      if (code !== 11000 || attempt === 4) return { error: "The work order could not be saved. Try again." };
+    }
+  }
+  return { error: "The work order could not be saved. Try again." };
+}
+
+export async function assignWorkOrder(_prev: FormState, formData: FormData): Promise<FormState> {
+  const g = await gate(["planner", "certifying"]);
+  if ("error" in g) return { error: g.error };
+  const user = g.user;
+
+  const s = await writableScope();
+  if (!s) return { error: "No database is configured, so nothing can be saved." };
+
+  const ref = String(formData.get("ref") ?? "").trim();
+  const email = String(formData.get("engineer") ?? "").trim().toLowerCase();
+  if (!ref) return { error: "Choose a work order." };
+  if (!email) return { error: "Choose an engineer to assign it to." };
+
+  const engineer = await s.db
+    .collection<{ email: string; name: string; role: string }>("users")
+    .findOne({ email, role: "engineer" });
+  if (!engineer) return { error: "That account is not an engineer." };
+
+  const workOrders = s.db.collection<WorkOrder & Owned>("workOrders");
+  const wo = await workOrders.findOne({ owner: s.owner, ref });
+  if (!wo) return { error: "That work order is not in your copy of the fleet." };
+  if (wo.state === "released") return { error: `${ref} is released. A released job is closed.` };
+
+  const now = new Date().toISOString();
+  await workOrders.updateOne(
+    { owner: s.owner, ref },
+    {
+      $set: { assignedTo: engineer.email, assignedToName: engineer.name, updatedAt: now, expiresAt: expiryFrom() },
+      $push: { events: { at: now, by: user.name, role: ROLE_LABEL[user.role], kind: "assigned", to: engineer.name } },
+    }
+  );
+  revalidatePath("/work-orders");
+  revalidatePath(`/tail/${wo.tail}`);
+  return { ok: `${ref} assigned to ${engineer.name}.` };
+}
+
+export async function advanceWorkOrder(_prev: FormState, formData: FormData): Promise<FormState> {
+  const g = await gate(["engineer", "certifying", "planner"]);
+  if ("error" in g) return { error: g.error };
+  const user = g.user;
+
+  const s = await writableScope();
+  if (!s) return { error: "No database is configured, so nothing can be saved." };
+
+  const ref = String(formData.get("ref") ?? "").trim();
+  if (!ref) return { error: "Choose a work order." };
+
+  const workOrders = s.db.collection<WorkOrder & Owned>("workOrders");
+  const wo = await workOrders.findOne({ owner: s.owner, ref });
+  if (!wo) return { error: "That work order is not in your copy of the fleet." };
+
+  const from = wo.state as WorkOrderState;
+  const to = nextState(from);
+  if (!to) return { error: `${ref} is released. Nothing follows.` };
+  if (!canAdvance(user.role, from)) return { error: refusalMessage(user.role, from, to) };
+  if (to === "in_work" && !wo.assignedTo) return { error: `${ref} has no engineer yet. Assign it before work starts.` };
+
+  const now = new Date().toISOString();
+  // The state is part of the filter: two people tapping at once cannot both move it.
+  const result = await workOrders.updateOne(
+    { owner: s.owner, ref, state: from },
+    {
+      $set: { state: to, updatedAt: now, expiresAt: expiryFrom() },
+      $push: { events: { at: now, by: user.name, role: ROLE_LABEL[user.role], kind: "state", from, to } },
+    }
+  );
+  if (!result.modifiedCount) return { error: `${ref} moved while you were looking at it. Reload and try again.` };
+
+  revalidatePath("/work-orders");
+  revalidatePath(`/tail/${wo.tail}`);
+  revalidatePath("/");
+  return { ok: `${ref} is now ${STATE_LABEL[to].toLowerCase()}.` };
+}
+

@@ -24,6 +24,7 @@ export type DefectRow = {
   raisedAt: string;
   status: "open" | "deferred" | "closed";
   melDue?: string;
+  woRef?: string;
 };
 
 function SortHeader({
@@ -75,6 +76,18 @@ const columns: ColumnDef<DefectRow>[] = [
     cell: ({ row }) => (
       <Badge variant={row.original.severity === "A" ? "alert" : "outline"}>SEV {row.original.severity}</Badge>
     ),
+  },
+  {
+    id: "workOrder",
+    header: "Work order",
+    cell: ({ row }) =>
+      row.original.woRef ? (
+        <Link href="/work-orders" className="tabular-nums underline-offset-4 hover:underline">
+          {row.original.woRef}
+        </Link>
+      ) : (
+        <span className="text-muted-foreground text-xs">—</span>
+      ),
   },
   {
     accessorKey: "title",
