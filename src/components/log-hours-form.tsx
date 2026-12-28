@@ -18,13 +18,31 @@ export function LogHoursForm({ tail }: { tail: string }) {
         <label htmlFor="hours" className="text-muted-foreground text-xs font-medium uppercase tracking-wider">
           Hours flown
         </label>
-        <Input id="hours" name="hours" type="number" step="0.1" min="0.1" required placeholder="1.4" className="tabular-nums" aria-describedby="log-hours-message" />
+        <Input
+          id="hours"
+          name="hours"
+          type="number"
+          step="0.1"
+          placeholder="1.4"
+          className="tabular-nums"
+          aria-invalid={Boolean(state.error)}
+          aria-describedby="log-hours-message"
+        />
       </div>
       <div className="space-y-1.5">
         <label htmlFor="cycles" className="text-muted-foreground text-xs font-medium uppercase tracking-wider">
           Cycles
         </label>
-        <Input id="cycles" name="cycles" type="number" step="1" min="0" required placeholder="2" className="tabular-nums" aria-describedby="log-hours-message" />
+        <Input
+          id="cycles"
+          name="cycles"
+          type="number"
+          step="1"
+          placeholder="2"
+          className="tabular-nums"
+          aria-invalid={Boolean(state.error)}
+          aria-describedby="log-hours-message"
+        />
       </div>
       <div id="log-hours-message" className="space-y-2">
         <FormMessage state={state} />

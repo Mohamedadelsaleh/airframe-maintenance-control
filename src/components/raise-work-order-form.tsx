@@ -64,13 +64,20 @@ export function RaiseWorkOrderForm({
         <label htmlFor="wo-title" className="text-muted-foreground text-xs font-medium uppercase tracking-wider">
           Job
         </label>
-        <Input id="wo-title" name="title" required defaultValue={defaultTitle} placeholder="e.g. Replace the no. 2 engine oil filter" />
+        <Input
+          id="wo-title"
+          name="title"
+          defaultValue={defaultTitle}
+          placeholder="e.g. Replace the no. 2 engine oil filter"
+          aria-invalid={Boolean(state.error)}
+          aria-describedby="wo-message"
+        />
       </div>
       <Button type="submit" size="sm" disabled={pending}>
         {pending ? "Raising…" : "Raise work order"}
       </Button>
       {defectRef ? <input type="hidden" name="defectRef" value={defectRef} /> : null}
-      <div className="sm:col-span-3">
+      <div id="wo-message" className="sm:col-span-3">
         <FormMessage state={state} />
       </div>
     </form>
