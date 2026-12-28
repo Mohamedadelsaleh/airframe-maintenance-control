@@ -12,14 +12,14 @@ import type { Role } from "@/lib/user-token";
 import type { WorkOrderState } from "@/lib/db";
 
 /** The move a work order can make next, offered only to a role the server will accept. */
-export function AdvanceWorkOrder({ ref: woRef, state: woState, role }: { ref: string; state: WorkOrderState; role: Role }) {
+export function AdvanceWorkOrder({ orderRef, state: woState, role }: { orderRef: string; state: WorkOrderState; role: Role }) {
   const [state, action, pending] = useActionState(advanceWorkOrder, EMPTY_FORM);
   const to = nextState(woState);
   const allowed = to ? canAdvance(role, woState) : false;
 
   return (
     <form action={action} className="flex flex-col items-start gap-1">
-      <input type="hidden" name="ref" value={woRef} />
+      <input type="hidden" name="ref" value={orderRef} />
       <Button type="submit" size="sm" variant={woState === "awaiting_inspection" && role === "certifying" ? "default" : "outline"} disabled={pending || !allowed}>
         {pending ? "Moving…" : to ? ADVANCE_LABEL[woState] : "Released"}
       </Button>
@@ -29,11 +29,11 @@ export function AdvanceWorkOrder({ ref: woRef, state: woState, role }: { ref: st
 }
 
 export function AssignWorkOrder({
-  ref: woRef,
+  orderRef,
   engineers,
   assignedTo,
 }: {
-  ref: string;
+  orderRef: string;
   engineers: Array<{ email: string; name: string }>;
   assignedTo?: string | null;
 }) {
@@ -41,8 +41,8 @@ export function AssignWorkOrder({
 
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
-      <input type="hidden" name="ref" value={woRef} />
-      <Select name="engineer" defaultValue={assignedTo ?? ""} aria-label={`Assign ${woRef}`} className="h-8 w-[150px] text-xs">
+      <input type="hidden" name="ref" value={orderRef} />
+      <Select name="engineer" defaultValue={assignedTo ?? ""} aria-label={`Assign ${orderRef}`} className="h-8 w-[150px] text-xs">
         <option value="">Unassigned</option>
         {engineers.map((e) => (
           <option key={e.email} value={e.email}>

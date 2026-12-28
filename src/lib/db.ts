@@ -93,7 +93,6 @@ export async function ensureIndexes(db: Db): Promise<void> {
         { key: { owner: 1, state: 1, createdAt: 1 }, name: "owner_state_created" },
         { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: "ttl" },
       ]);
-      await db.collection("counters").createIndexes([{ key: { key: 1 }, unique: true, name: "key" }]);
       await db.collection("sessions").createIndexes([
         { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: "ttl" },
         { key: { userId: 1 }, name: "user" },

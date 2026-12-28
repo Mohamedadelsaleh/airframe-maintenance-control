@@ -109,7 +109,7 @@ export default async function WorkOrders() {
                           </TableCell>
                           <TableCell className="text-muted-foreground whitespace-nowrap">
                             {canAssign && state !== "released" ? (
-                              <AssignWorkOrder ref={o.ref} engineers={team} assignedTo={o.assignedTo} />
+                              <AssignWorkOrder orderRef={o.ref} engineers={team} assignedTo={o.assignedTo} />
                             ) : (
                               o.assignedToName ?? <span className="text-xs">Unassigned</span>
                             )}
@@ -121,7 +121,7 @@ export default async function WorkOrders() {
                                 by {o.events.filter((e) => e.to === "released").at(-1)?.by ?? "certifying staff"}
                               </span>
                             ) : user ? (
-                              <AdvanceWorkOrder ref={o.ref} state={o.state} role={user.role} />
+                              <AdvanceWorkOrder orderRef={o.ref} state={o.state} role={user.role} />
                             ) : null}
                           </TableCell>
                         </TableRow>
