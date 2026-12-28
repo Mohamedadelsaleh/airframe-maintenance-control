@@ -7,7 +7,7 @@ import { EMPTY_FORM } from "@/lib/form-state";
 import { FormMessage } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
-import { ADVANCE_LABEL, canAdvance, nextState } from "@/lib/work-orders";
+import { ADVANCE_LABEL, nextState } from "@/lib/work-orders";
 import type { Role } from "@/lib/user-token";
 import type { WorkOrderState } from "@/lib/db";
 
@@ -15,7 +15,9 @@ import type { WorkOrderState } from "@/lib/db";
 export function AdvanceWorkOrder({ orderRef, state: woState, role }: { orderRef: string; state: WorkOrderState; role: Role }) {
   const [state, action, pending] = useActionState(advanceWorkOrder, EMPTY_FORM);
   const to = nextState(woState);
-  const allowed = to ? canAdvance(role, woState) : false;
+  // The button is offered whenever there is a next state. The server decides whether this role
+  // may make the move and says so, so the gate is proven rather than hidden behind a disabled button.
+  const allowed = Boolean(to);
 
   return (
     <form action={action} className="flex flex-col items-start gap-1">
