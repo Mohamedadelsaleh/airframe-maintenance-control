@@ -19,7 +19,13 @@ export function RaiseDefectForm({ tail }: { tail: string }) {
         <label htmlFor="title" className="text-muted-foreground text-xs font-medium uppercase tracking-wider">
           Description
         </label>
-        <Input id="title" name="title" required placeholder="e.g. Nose wheel shimmy on landing" aria-describedby="raise-defect-message" />
+        <Input
+          id="title"
+          name="title"
+          placeholder="e.g. Nose wheel shimmy on landing"
+          aria-invalid={Boolean(state.error)}
+          aria-describedby="raise-defect-message"
+        />
       </div>
       <div className="space-y-1.5">
         <label htmlFor="severity" className="text-muted-foreground text-xs font-medium uppercase tracking-wider">
