@@ -93,6 +93,9 @@ export async function ensureIndexes(db: Db): Promise<void> {
         { key: { owner: 1, state: 1, createdAt: 1 }, name: "owner_state_created" },
         { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: "ttl" },
       ]);
+      // A unique index on counters.key shipped for an hour and then left the collection unusable:
+      // every counter document has no key, so the second one collides on null. Drop it if it exists.
+      await db.collection("counters").dropIndex("key").catch(() => undefined);
       await db.collection("sessions").createIndexes([
         { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: "ttl" },
         { key: { userId: 1 }, name: "user" },
