@@ -17,7 +17,8 @@ Filed by the tester from a pass on production and fixed on branch `fix/86-overdu
 Epic #1. Stories #7, #8, #9. Tickets #10, #11, #12, #13, #14, #15.
 
 ## Week 2 - work orders (28 December - 3 January) - 2 stories, 4 tickets
-Epic #2. Stories #19, #20. Tickets #21, #22, #23, #24.
+Epic #2. Stories #19, #20. Tickets #21, #22, #23, #24. Built on branch `feat/21-work-orders`.
+Plus two tester findings fixed in the same promotion: #87 (an empty defect description and negative hours failed silently) and #94 (the active nav item was a solid accent block, louder than the groundings).
 
 ## Week 3 - certifying sign-off and the audit trail (4-10 January) - 2 stories, 4 tickets
 Epic #3. Stories #25, #26. Tickets #27, #28, #29, #30.

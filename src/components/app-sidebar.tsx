@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Menu, Plane, ShieldAlert, X } from "lucide-react";
+import { ClipboardList, Menu, Plane, ShieldAlert, X } from "lucide-react";
 
 import { signOut } from "@/app/actions";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { href: "/", label: "Fleet", icon: Plane },
   { href: "/defects", label: "Defects", icon: ShieldAlert },
+  { href: "/work-orders", label: "Work orders", icon: ClipboardList },
 ];
 
 export function AppSidebar({ user }: { user: { name: string; role: string; email: string } }) {
@@ -22,7 +23,7 @@ export function AppSidebar({ user }: { user: { name: string; role: string; email
   const nav = (
     <nav className="flex flex-col gap-1">
       {NAV.map((item) => {
-        const active = item.href === "/" ? path === "/" : path.startsWith(item.href);
+        const active = item.href === "/" ? path === "/" : path === item.href || path.startsWith(`${item.href}/`);
         const Icon = item.icon;
         return (
           <Link
@@ -33,7 +34,7 @@ export function AppSidebar({ user }: { user: { name: string; role: string; email
             className={cn(
               "flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40",
               active
-                ? "bg-destructive font-medium text-destructive-foreground"
+                ? "bg-secondary font-medium text-foreground shadow-[inset_2px_0_0_0_var(--destructive)]"
                 : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
             )}
           >
