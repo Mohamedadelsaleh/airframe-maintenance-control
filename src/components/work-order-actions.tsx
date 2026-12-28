@@ -44,7 +44,13 @@ export function AssignWorkOrder({
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="ref" value={orderRef} />
-      <Select name="engineer" defaultValue={assignedTo ?? ""} aria-label={`Assign ${orderRef}`} className="h-8 w-[150px] text-xs">
+      <Select
+        key={assignedTo ?? "unassigned"}
+        name="engineer"
+        defaultValue={assignedTo ?? ""}
+        aria-label={`Assign ${orderRef}`}
+        className="h-8 w-[150px] text-xs"
+      >
         <option value="">Unassigned</option>
         {engineers.map((e) => (
           <option key={e.email} value={e.email}>
