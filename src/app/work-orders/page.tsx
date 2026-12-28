@@ -115,7 +115,7 @@ export default async function WorkOrders() {
                             )}
                           </TableCell>
                           <TableCell className="text-muted-foreground tabular-nums text-xs">{o.createdAt.slice(0, 10)}</TableCell>
-                          <TableCell className="align-top text-right">
+                          <TableCell className="whitespace-normal align-top text-right">
                             {state === "released" ? (
                               <span className={cn("text-muted-foreground text-xs")}>
                                 by {o.events.filter((e) => e.to === "released").at(-1)?.by ?? "certifying staff"}
