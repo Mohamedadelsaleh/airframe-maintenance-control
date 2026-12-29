@@ -30,12 +30,13 @@ export function AdvanceWorkOrder({ orderRef, state: woState, role }: { orderRef:
         size="sm"
         variant={woState === "awaiting_inspection" && role === "certifying" ? "default" : "outline"}
         disabled={pending || !allowed}
+        aria-disabled={pending || !allowed ? true : undefined}
         aria-describedby={note ? noteId : undefined}
       >
         {pending ? "Moving…" : to ? ADVANCE_LABEL[woState] : "Released"}
       </Button>
       {note ? (
-        <p id={noteId} className="text-destructive text-xs leading-snug">
+        <p id={noteId} className="text-muted-foreground text-xs leading-snug">
           {note}
         </p>
       ) : null}
