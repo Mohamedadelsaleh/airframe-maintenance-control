@@ -25,7 +25,7 @@ export default async function WorkOrders() {
           <div>
             <h1 className="font-serif text-3xl font-bold tracking-tight md:text-4xl">Work orders</h1>
             <p className="text-muted-foreground mt-1 text-sm">
-              {orders.length} on the certificate, {openCount} still open. Grouped by where each job stands, oldest first.
+              {orders.length} work orders, {openCount} still open. Grouped by where each job stands, oldest first.
             </p>
           </div>
           <div className="flex items-center gap-2">
