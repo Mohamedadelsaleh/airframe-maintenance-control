@@ -580,17 +580,6 @@ export async function releaseWorkOrder(_prev: FormState, formData: FormData): Pr
   revalidatePath("/");
   revalidatePath("/defects");
 
-  const parts = [`${ref} released under licence ${licence}.`];
-  if (defect) {
-    parts.push(
-      outcomeRaw === "rectified" ? `${defect.ref} closed.` : `${defect.ref} deferred until ${melDue}.`
-    );
-  }
-  if (tailReturned) parts.push(`${wo.tail} returned to service.`);
-  else if (stillGroundedBy.length) {
-    parts.push(
-      `${wo.tail} stays on ground: ${stillGroundedBy.map((d) => `${d.ref} is still open`).join(", ")}.`
-    );
-  }
-  return { ok: parts.join(" ") };
+  // The outcome has to survive the panel closing, so it is read back from the record on the list.
+  redirect(`/work-orders?released=${encodeURIComponent(ref)}`);
 }
