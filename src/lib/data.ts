@@ -241,6 +241,12 @@ export async function workOrders(): Promise<WorkOrder[]> {
   return s.db.collection<WorkOrder & Owned>("workOrders").find({ owner: s.owner }).sort({ createdAt: 1 }).toArray();
 }
 
+export async function workOrderByRef(ref: string): Promise<WorkOrder | null> {
+  const s = await scope();
+  if (!s) return null;
+  return s.db.collection<WorkOrder & Owned>("workOrders").findOne({ owner: s.owner, ref });
+}
+
 export async function workOrdersFor(tail: string): Promise<WorkOrder[]> {
   const s = await scope();
   if (!s) return [];
