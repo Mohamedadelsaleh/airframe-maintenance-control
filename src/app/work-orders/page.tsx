@@ -46,6 +46,8 @@ export default async function WorkOrders({ searchParams }: { searchParams: Promi
           if (still.length) {
             parts.push(`${tail.tail} stays on ground: ${still.map((d) => `${d.ref} is still open`).join(", ")}.`);
           }
+        } else if (tail.status === "check") {
+          parts.push(`${tail.tail} is in check, so it is not released for service yet.`);
         } else {
           parts.push(`${tail.tail} is serviceable.`);
         }

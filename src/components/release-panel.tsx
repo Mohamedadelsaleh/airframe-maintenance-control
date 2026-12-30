@@ -23,7 +23,13 @@ export function ReleasePanel({
   defectTitle?: string | null;
 }) {
   const [state, action, pending] = useActionState(releaseWorkOrder, EMPTY_FORM);
-  const [outcome, setOutcome] = useState<"rectified" | "deferred">("rectified");
+  // Nothing is chosen for the signer. The defect outcome is the most consequential choice on this
+  // panel, and a default would mean a name and a licence attached to a decision nobody made.
+  const [outcome, setOutcome] = useState<"" | "rectified" | "deferred">("");
+  // The fields are controlled so a validation failure never costs the licence number someone typed.
+  const [licence, setLicence] = useState("");
+  const [melDue, setMelDue] = useState("");
+  const [attestation, setAttestation] = useState(false);
 
   return (
     <form action={action} className="space-y-3 border-t bg-muted/30 px-4 py-4">
@@ -56,6 +62,11 @@ export function ReleasePanel({
               Deferred under the MEL
             </label>
           </div>
+          {outcome === "" ? (
+            <p className="text-muted-foreground text-xs">
+              Choose one before signing. Nothing is selected for you.
+            </p>
+          ) : null}
         </fieldset>
       ) : (
         <input type="hidden" name="outcome" value="rectified" />
@@ -66,7 +77,14 @@ export function ReleasePanel({
           <label htmlFor={`mel-${orderRef}`} className="text-muted-foreground text-xs font-medium uppercase tracking-wider">
             MEL runs out on
           </label>
-          <Input id={`mel-${orderRef}`} name="melDue" type="date" aria-describedby={`release-msg-${orderRef}`} />
+          <Input
+            id={`mel-${orderRef}`}
+            name="melDue"
+            type="date"
+            value={melDue}
+            onChange={(e) => setMelDue(e.target.value)}
+            aria-describedby={`release-msg-${orderRef}`}
+          />
         </div>
       ) : null}
 
@@ -79,12 +97,20 @@ export function ReleasePanel({
             id={`licence-${orderRef}`}
             name="licence"
             placeholder="UK.66.12345"
+            value={licence}
+            onChange={(e) => setLicence(e.target.value)}
             aria-describedby={`release-msg-${orderRef}`}
             aria-invalid={Boolean(state.error)}
           />
         </div>
         <label className="flex items-start gap-2 text-xs leading-snug sm:pt-6">
-          <input type="checkbox" name="attestation" className="mt-0.5" />
+          <input
+            type="checkbox"
+            name="attestation"
+            className="mt-0.5"
+            checked={attestation}
+            onChange={(e) => setAttestation(e.target.checked)}
+          />
           <span>{ATTESTATION}</span>
         </label>
       </div>
