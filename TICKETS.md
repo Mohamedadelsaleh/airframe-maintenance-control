@@ -23,6 +23,7 @@ Plus two tester findings fixed in the same promotion: #87 (an empty defect descr
 ## Week 3 - certifying sign-off and the audit trail (4-10 January) - 2 stories, 4 tickets
 Epic #3. Stories #25, #26. Tickets #27, #28, #29, #30. Built on branch `feat/27-release-to-service`, pull requests #124 to #129.
 Closes #123 as well: the release asks what happened to the defect, closes or defers it, and returns the tail to service only when no grounding defect is left open, naming the ones that keep it on ground. The refusal rules are covered by `npm test`.
+Plus the tester's week-3 pass, fixed in pull requests #137 to #139: #135 (an outcome was pre-selected for the signer), #134 (a validation failure wiped the licence number), #136 (the banner called a tail serviceable while the board showed CHECK). Each fix was checked on production and its DOM values are recorded on the issue.
 
 ## Week 4 - MEL deferrals with the real rules (11-17 January) - 2 stories, 4 tickets
 Epic #4. Stories #31, #32. Tickets #33, #34, #35, #36.
