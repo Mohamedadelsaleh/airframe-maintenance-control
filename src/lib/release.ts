@@ -1,6 +1,12 @@
 import type { WorkOrderState } from "./db";
 import type { Role } from "./user-token";
 
+/** A role as a noun with its article: "A planner", "An engineer", "Certifying staff". */
+export function roleNoun(role: Role): string {
+  if (role === "certifying") return "Certifying staff";
+  return role === "engineer" ? "An engineer" : "A planner";
+}
+
 /**
  * Releasing a job and returning an aircraft to service is one act with two meanings, and it is
  * certifying staff's signature alone. Every rule here is a sentence the panel shows, so a refusal
@@ -24,7 +30,7 @@ const LICENCE = /^[A-Za-z0-9][A-Za-z0-9.\-/ ]{3,23}$/;
 
 export function checkRelease(input: ReleaseInput): ReleaseCheck {
   if (input.role !== "certifying") {
-    return { ok: false, error: "Only certifying staff can release a work order. An engineer cannot release." };
+    return { ok: false, error: `Only certifying staff can release a work order. ${roleNoun(input.role)} cannot release.` };
   }
   if (input.state !== "awaiting_inspection") {
     return { ok: false, error: "Only a job awaiting inspection can be released." };
