@@ -1,9 +1,9 @@
 import Link from "next/link";
 
-import { engineers, fleet, workOrders } from "@/lib/data";
+import { defectsFor, engineers, fleet, workOrders } from "@/lib/data";
 import { currentUser, ROLE_LABEL } from "@/lib/auth";
 import { RaiseWorkOrderForm } from "@/components/raise-work-order-form";
-import { AdvanceWorkOrder, AssignWorkOrder } from "@/components/work-order-actions";
+import { WorkOrderRow } from "@/components/work-order-row";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -13,7 +13,14 @@ import { cn } from "@/lib/utils";
 export const dynamic = "force-dynamic";
 
 export default async function WorkOrders() {
-  const [orders, aircraft, team, user] = await Promise.all([workOrders(), fleet(), engineers(), currentUser()]);
+  const [orders, aircraft, team, user, defects] = await Promise.all([
+    workOrders(),
+    fleet(),
+    engineers(),
+    currentUser(),
+    defectsFor(),
+  ]);
+  const defectTitle = new Map(defects.map((d) => [d.ref, d.title]));
   const canRaise = user?.role === "planner" || user?.role === "certifying";
   const canAssign = canRaise;
   const openCount = orders.filter((o) => o.state !== "released").length;
@@ -87,44 +94,26 @@ export default async function WorkOrders() {
                   <TableBody>
                     {rows.length ? (
                       rows.map((o) => (
-                        <TableRow key={o.ref}>
-                          <TableCell className="text-muted-foreground tabular-nums">{o.ref}</TableCell>
-                          <TableCell>
-                            <Link
-                              href={`/tail/${o.tail}`}
-                              className="font-medium tabular-nums underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/40 rounded outline-none"
-                            >
-                              {o.tail}
-                            </Link>
-                          </TableCell>
-                          <TableCell className="whitespace-normal">{o.title}</TableCell>
-                          <TableCell className="text-muted-foreground tabular-nums">
-                            {o.defectRef ? (
-                              <Link href="/defects" className="underline-offset-4 hover:underline">
-                                {o.defectRef}
-                              </Link>
-                            ) : (
-                              "—"
-                            )}
-                          </TableCell>
-                          <TableCell className="text-muted-foreground whitespace-nowrap">
-                            {canAssign && state !== "released" ? (
-                              <AssignWorkOrder orderRef={o.ref} engineers={team} assignedTo={o.assignedTo} />
-                            ) : (
-                              o.assignedToName ?? <span className="text-xs">Unassigned</span>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-muted-foreground tabular-nums text-xs">{o.createdAt.slice(0, 10)}</TableCell>
-                          <TableCell className="whitespace-normal align-top text-right">
-                            {state === "released" ? (
-                              <span className={cn("text-muted-foreground text-xs")}>
-                                by {o.events.filter((e) => e.to === "released").at(-1)?.by ?? "certifying staff"}
-                              </span>
-                            ) : user ? (
-                              <AdvanceWorkOrder orderRef={o.ref} state={o.state} role={user.role} />
-                            ) : null}
-                          </TableCell>
-                        </TableRow>
+                        <WorkOrderRow
+                          key={o.ref}
+                          order={{
+                            ref: o.ref,
+                            tail: o.tail,
+                            title: o.title,
+                            defectRef: o.defectRef ?? null,
+                            defectTitle: o.defectRef ? defectTitle.get(o.defectRef) ?? null : null,
+                            state: o.state,
+                            assignedTo: o.assignedTo ?? null,
+                            assignedToName: o.assignedToName ?? null,
+                            createdAt: o.createdAt,
+                            releasedBy: o.release?.by ?? o.events.filter((e) => e.to === "released").at(-1)?.by ?? null,
+                            licence: o.release?.licence ?? null,
+                          }}
+                          engineers={team}
+                          role={user?.role}
+                          canAssign={canAssign}
+                          columnCount={7}
+                        />
                       ))
                     ) : (
                       <TableRow>

@@ -12,6 +12,7 @@ import {
   type Owned,
   type WorkOrder,
   type WorkOrderState,
+  type AuditEntry,
 } from "@/lib/db";
 import { getSessionId } from "@/lib/session";
 import { expiryFrom } from "@/lib/data";
@@ -31,6 +32,8 @@ import {
 } from "@/lib/auth";
 import { userCookieOptions } from "@/lib/user-token";
 import type { FormState } from "@/lib/form-state";
+import { appendAudit } from "@/lib/audit";
+import { ATTESTATION, checkRelease, type ReleaseOutcome } from "@/lib/release";
 import { STATE_LABEL, nextState, canAdvance, refusalMessage } from "@/lib/work-orders";
 
 const SEVERITIES = ["A", "B", "C", "D"] as const;
@@ -294,6 +297,17 @@ export async function raiseWorkOrder(_prev: FormState, formData: FormData): Prom
         owner: s.owner,
         expiresAt,
       });
+      await appendAudit(s.db, s.owner, {
+        at: now,
+        kind: "wo.raised",
+        tail,
+        woRef: ref,
+        defectRef,
+        actor: user.name,
+        actorEmail: user.email,
+        role: ROLE_LABEL[user.role],
+        summary: `${ref} raised on ${tail}${defectRef ? ` from ${defectRef}` : ""}: ${title}`,
+      }, expiresAt);
       revalidatePath("/work-orders");
       revalidatePath(`/tail/${tail}`);
       revalidatePath("/defects");
@@ -341,6 +355,17 @@ export async function assignWorkOrder(_prev: FormState, formData: FormData): Pro
       $push: { events: { at: now, by: user.name, role: ROLE_LABEL[user.role], kind: "assigned", to: engineer.name } },
     }
   );
+  await appendAudit(s.db, s.owner, {
+    at: now,
+    kind: "wo.assigned",
+    tail: wo.tail,
+    woRef: ref,
+    defectRef: wo.defectRef ?? null,
+    actor: user.name,
+    actorEmail: user.email,
+    role: ROLE_LABEL[user.role],
+    summary: `${ref} assigned to ${engineer.name}`,
+  }, expiryFrom());
   revalidatePath("/work-orders");
   revalidatePath(`/tail/${wo.tail}`);
   return { ok: `${ref} assigned to ${engineer.name}.` };
@@ -364,6 +389,9 @@ export async function advanceWorkOrder(_prev: FormState, formData: FormData): Pr
   const from = wo.state as WorkOrderState;
   const to = nextState(from);
   if (!to) return { error: `${ref} is released. Nothing follows.` };
+  if (to === "released") {
+    return { error: "Releasing needs a licence and an attestation. Use the release panel on the row." };
+  }
   if (!canAdvance(user.role, from)) return { error: refusalMessage(user.role, from, to) };
   if (to === "in_work" && !wo.assignedTo) return { error: `${ref} has no engineer yet. Assign it before work starts.` };
 
@@ -378,9 +406,191 @@ export async function advanceWorkOrder(_prev: FormState, formData: FormData): Pr
   );
   if (!result.modifiedCount) return { error: `${ref} moved while you were looking at it. Reload and try again.` };
 
+  await appendAudit(s.db, s.owner, {
+    at: now,
+    kind: "wo.state",
+    tail: wo.tail,
+    woRef: ref,
+    defectRef: wo.defectRef ?? null,
+    actor: user.name,
+    actorEmail: user.email,
+    role: ROLE_LABEL[user.role],
+    summary: `${ref} moved from ${STATE_LABEL[from].toLowerCase()} to ${STATE_LABEL[to].toLowerCase()}`,
+  }, expiryFrom());
   revalidatePath("/work-orders");
   revalidatePath(`/tail/${wo.tail}`);
   revalidatePath("/");
   return { ok: `${ref} is now ${STATE_LABEL[to].toLowerCase()}.` };
 }
 
+
+/**
+ * The release: one signature, three records. The job is released, the defect is closed or deferred,
+ * and if that was the last open grounding defect the tail returns to service. Each is its own
+ * append-only audit entry, because they are three different facts.
+ */
+export async function releaseWorkOrder(_prev: FormState, formData: FormData): Promise<FormState> {
+  const g = await gate(["certifying"]);
+  if ("error" in g) return { error: g.error };
+  const user = g.user;
+
+  const s = await writableScope();
+  if (!s) return { error: "No database is configured, so nothing can be saved." };
+
+  const ref = String(formData.get("ref") ?? "").trim();
+  const licenceRaw = String(formData.get("licence") ?? "");
+  const attestation = String(formData.get("attestation") ?? "") === "on";
+  const outcomeRaw = String(formData.get("outcome") ?? "").trim() as ReleaseOutcome | "";
+  const melDue = String(formData.get("melDue") ?? "").trim();
+
+  if (!ref) return { error: "Choose a work order." };
+
+  const workOrders = s.db.collection<WorkOrder & Owned>("workOrders");
+  const wo = await workOrders.findOne({ owner: s.owner, ref });
+  if (!wo) return { error: "That work order is not in your copy of the fleet." };
+
+  const check = checkRelease({
+    role: user.role,
+    state: wo.state,
+    licence: licenceRaw,
+    attestation,
+    outcome: outcomeRaw,
+    melDue,
+    today: new Date().toISOString().slice(0, 10),
+  });
+  if (!check.ok) return { error: check.error };
+  const licence = check.licence;
+
+  const defects = s.db.collection<Defect & Owned>("defects");
+  const defect = wo.defectRef ? await defects.findOne({ owner: s.owner, ref: wo.defectRef }) : null;
+  if (wo.defectRef && !defect) return { error: `The defect ${wo.defectRef} this job came from is missing.` };
+
+  const now = new Date().toISOString();
+  const expiresAt = expiryFrom();
+
+  // The state is part of the filter: two signatures at once cannot both release the same job.
+  const released = await workOrders.updateOne(
+    { owner: s.owner, ref, state: "awaiting_inspection" },
+    {
+      $set: {
+        state: "released",
+        updatedAt: now,
+        expiresAt,
+        release: {
+          at: now,
+          by: user.name,
+          email: user.email,
+          role: ROLE_LABEL[user.role],
+          licence,
+          attestation: ATTESTATION,
+          outcome: outcomeRaw as ReleaseOutcome,
+          melDue: outcomeRaw === "deferred" ? melDue : null,
+        },
+      },
+      $push: { events: { at: now, by: user.name, role: ROLE_LABEL[user.role], kind: "released", from: "awaiting_inspection", to: "released" } },
+    }
+  );
+  if (!released.modifiedCount) {
+    return { error: `${ref} moved while you were looking at it. Reload and try again.` };
+  }
+
+  await appendAudit(s.db, s.owner, {
+    at: now,
+    kind: "wo.released",
+    tail: wo.tail,
+    woRef: ref,
+    defectRef: wo.defectRef ?? null,
+    actor: user.name,
+    actorEmail: user.email,
+    role: ROLE_LABEL[user.role],
+    licence,
+    summary: `${ref} released on ${wo.tail} under licence ${licence}`,
+  }, expiresAt);
+
+  let tailReturned = false;
+  let stillGroundedBy: Defect[] = [];
+
+  if (defect) {
+    if (outcomeRaw === "rectified") {
+      await defects.updateOne(
+        { owner: s.owner, ref: defect.ref },
+        { $set: { status: "closed", closedAt: now, closedBy: user.name, closedByLicence: licence, expiresAt } }
+      );
+      await appendAudit(s.db, s.owner, {
+        at: now,
+        kind: "defect.closed",
+        tail: defect.tail,
+        woRef: ref,
+        defectRef: defect.ref,
+        actor: user.name,
+        actorEmail: user.email,
+        role: ROLE_LABEL[user.role],
+        licence,
+        summary: `${defect.ref} rectified and closed: ${defect.title}`,
+      }, expiresAt);
+    } else {
+      await defects.updateOne(
+        { owner: s.owner, ref: defect.ref },
+        { $set: { status: "deferred", melDue, deferredAt: now, expiresAt } }
+      );
+      await appendAudit(s.db, s.owner, {
+        at: now,
+        kind: "defect.deferred",
+        tail: defect.tail,
+        woRef: ref,
+        defectRef: defect.ref,
+        actor: user.name,
+        actorEmail: user.email,
+        role: ROLE_LABEL[user.role],
+        licence,
+        summary: `${defect.ref} deferred under the MEL until ${melDue}`,
+      }, expiresAt);
+    }
+  }
+
+  // A grounding defect that is closed can return the tail to service, but only when nothing else grounds it.
+  if (defect && outcomeRaw === "rectified" && defect.severity === "A") {
+    const aircraft = s.db.collection<Aircraft & Owned>("aircraft");
+    const tail = await aircraft.findOne({ owner: s.owner, tail: defect.tail });
+    if (tail && tail.status === "aog") {
+      stillGroundedBy = await defects
+        .find({ owner: s.owner, tail: defect.tail, severity: "A", status: { $ne: "closed" }, ref: { $ne: defect.ref } })
+        .toArray();
+      if (!stillGroundedBy.length) {
+        await aircraft.updateOne({ owner: s.owner, tail: defect.tail }, { $set: { status: "serviceable", expiresAt } });
+        tailReturned = true;
+        await appendAudit(s.db, s.owner, {
+          at: now,
+          kind: "tail.returned_to_service",
+          tail: defect.tail,
+          woRef: ref,
+          defectRef: defect.ref,
+          actor: user.name,
+          actorEmail: user.email,
+          role: ROLE_LABEL[user.role],
+          licence,
+          summary: `${defect.tail} returned to service: no open grounding defects`,
+        }, expiresAt);
+      }
+    }
+  }
+
+  revalidatePath("/work-orders");
+  revalidatePath(`/tail/${wo.tail}`);
+  revalidatePath("/");
+  revalidatePath("/defects");
+
+  const parts = [`${ref} released under licence ${licence}.`];
+  if (defect) {
+    parts.push(
+      outcomeRaw === "rectified" ? `${defect.ref} closed.` : `${defect.ref} deferred until ${melDue}.`
+    );
+  }
+  if (tailReturned) parts.push(`${wo.tail} returned to service.`);
+  else if (stillGroundedBy.length) {
+    parts.push(
+      `${wo.tail} stays on ground: ${stillGroundedBy.map((d) => `${d.ref} is still open`).join(", ")}.`
+    );
+  }
+  return { ok: parts.join(" ") };
+}

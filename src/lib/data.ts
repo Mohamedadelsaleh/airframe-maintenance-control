@@ -6,9 +6,11 @@ import {
   type HourLog,
   type Owned,
   type SessionDoc,
+  type AuditEntry,
   type WorkOrder,
   type WorkOrderState,
 } from "./db";
+import { auditFor } from "./audit";
 import { SESSION_REFRESH_MS, SESSION_TTL_MS, getSessionId } from "./session";
 import { isoDay } from "./due";
 
@@ -21,6 +23,7 @@ const AIRCRAFT_TEMPLATE: (Omit<Aircraft, "aCheckDueDate"> & { dueInDays: number 
 ];
 
 const DEFECT_TEMPLATE: (Omit<Defect, "raisedAt" | "melDue"> & { raisedInDays: number; melInDays?: number })[] = [
+  { tail: "G-OMBA", ref: "DEF-0413", title: "Left engine fire-detection loop harness chafed at the pylon", severity: "A", raisedInDays: -9, status: "open", raisedBy: "seed", raisedByRole: "seed data" },
   { tail: "G-OMBA", ref: "DEF-0412", title: "Right main gear door rigging out of tolerance", severity: "A", raisedInDays: -12, status: "open", raisedBy: "seed", raisedByRole: "seed data" },
   { tail: "G-OLNX", ref: "DEF-0409", title: "Cabin pressure controller intermittent fault code 2-14", severity: "B", raisedInDays: -13, melInDays: -6, status: "deferred", raisedBy: "seed", raisedByRole: "seed data" },
   { tail: "G-OLNT", ref: "DEF-0407", title: "No.2 engine oil consumption above trend", severity: "C", raisedInDays: -14, status: "open", raisedBy: "seed", raisedByRole: "seed data" },
@@ -85,6 +88,7 @@ const WORK_ORDER_TEMPLATE: Array<{
 }> = [
   { tail: "G-OMBA", defectRef: "DEF-0412", title: "Rig the right main gear door and prove the clearance", state: "in_work", assignedTo: "engineer@airframe.demo", assignedToName: "Tomas Reiner", raisedInDays: -11 },
   { tail: "G-OLNX", defectRef: "DEF-0409", title: "Swap the cabin pressure controller and run the leak check", state: "awaiting_inspection", assignedTo: "engineer@airframe.demo", assignedToName: "Tomas Reiner", raisedInDays: -12 },
+  { tail: "G-OMBA", defectRef: "DEF-0413", title: "Replace the chafed fire-detection loop and prove the circuit", state: "awaiting_inspection", assignedTo: "engineer@airframe.demo", assignedToName: "Tomas Reiner", raisedInDays: -8 },
   { tail: "G-OMBA", defectRef: null, title: "A-check package: 500 hour items", state: "open", assignedTo: null, assignedToName: null, raisedInDays: -2 },
   { tail: "G-OLNZ", defectRef: "DEF-0401", title: "Left windshield heat element replacement, ops check", state: "released", assignedTo: "engineer@airframe.demo", assignedToName: "Tomas Reiner", raisedInDays: -17 },
 ];
@@ -105,7 +109,13 @@ async function seedWorkOrders(
   const workOrders = db.collection<WorkOrder & Owned>("workOrders");
   if ((await workOrders.countDocuments({ owner })) > 0) return;
 
-  const rows = WORK_ORDER_TEMPLATE.map((w, i) => {
+  const defectRefs = new Set(
+    (await db.collection<Defect & Owned>("defects").find({ owner }).project<{ ref: string }>({ ref: 1, _id: 0 }).toArray()).map(
+      (d) => d.ref
+    )
+  );
+  const template = WORK_ORDER_TEMPLATE.filter((w) => !w.defectRef || defectRefs.has(w.defectRef));
+  const rows = template.map((w, i) => {
     const at = new Date(now.getTime() + w.raisedInDays * 86400000).toISOString();
     const events: WorkOrder["events"] = [{ at, by: "seed", role: "seed data", kind: "raised" }];
     if (w.state !== "open") events.push({ at, by: "Tomas Reiner", role: "Engineer", kind: "state", from: "open", to: "in_work" });
@@ -262,6 +272,12 @@ export async function engineers(): Promise<Array<{ email: string; name: string }
     .find({ role: "engineer" })
     .project<{ email: string; name: string }>({ email: 1, name: 1, _id: 0 })
     .toArray();
+}
+
+export async function tailHistory(tail: string): Promise<AuditEntry[]> {
+  const s = await scope();
+  if (!s) return [];
+  return auditFor(s.db, s.owner, tail);
 }
 
 export async function hourLogs(tail: string): Promise<HourLog[]> {
