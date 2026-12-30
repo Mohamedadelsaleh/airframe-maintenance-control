@@ -1,5 +1,6 @@
 import type { WorkOrderState } from "./db";
 import type { Role } from "./user-token";
+import { roleNoun } from "./release";
 
 /** The one path a work order travels. Nothing skips a state. */
 export const STATE_ORDER: WorkOrderState[] = ["open", "in_work", "awaiting_inspection", "released"];
@@ -47,5 +48,5 @@ export function refusalMessage(role: Role, from: WorkOrderState, to: WorkOrderSt
   if (from === "open" && role === "planner") {
     return "Starting work is the engineer's move. A planner raises and assigns.";
   }
-  return `A ${role === "certifying" ? "certifying" : role} cannot move a work order from ${STATE_LABEL[from].toLowerCase()} to ${STATE_LABEL[to].toLowerCase()}.`;
+  return `${roleNoun(role)} cannot move a work order from ${STATE_LABEL[from].toLowerCase()} to ${STATE_LABEL[to].toLowerCase()}.`;
 }

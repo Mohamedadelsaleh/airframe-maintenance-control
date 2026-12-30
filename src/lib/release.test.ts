@@ -71,3 +71,13 @@ test("the licence is returned trimmed", () => {
   assert.equal(r.ok, true);
   if (r.ok) assert.equal(r.licence, "UK.66.12345");
 });
+
+test("a role is never used as a bare noun", () => {
+  const engineer = checkRelease({ ...base, role: "engineer" });
+  assert.equal(engineer.ok, false);
+  if (!engineer.ok) assert.equal(engineer.error, "Only certifying staff can release a work order. An engineer cannot release.");
+  const planner = checkRelease({ ...base, role: "planner" });
+  assert.equal(planner.ok, false);
+  if (!planner.ok) assert.equal(planner.error, "Only certifying staff can release a work order. A planner cannot release.");
+  assert.ok(!/A certifying|An certifying/.test(engineer.ok ? "" : engineer.error));
+});
