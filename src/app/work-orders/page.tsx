@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { defectsFor, engineers, fleet, workOrders } from "@/lib/data";
+import { aircraftByTail, defectsFor, engineers, fleet, workOrderByRef, workOrders } from "@/lib/data";
 import { currentUser, ROLE_LABEL } from "@/lib/auth";
 import { RaiseWorkOrderForm } from "@/components/raise-work-order-form";
 import { WorkOrderRow } from "@/components/work-order-row";
@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export default async function WorkOrders() {
+export default async function WorkOrders({ searchParams }: { searchParams: Promise<{ released?: string }> }) {
+  const { released } = await searchParams;
   const [orders, aircraft, team, user, defects] = await Promise.all([
     workOrders(),
     fleet(),
@@ -21,6 +22,37 @@ export default async function WorkOrders() {
     defectsFor(),
   ]);
   const defectTitle = new Map(defects.map((d) => [d.ref, d.title]));
+
+  // Read the release back from the record rather than carrying a sentence through the URL.
+  let banner: string | null = null;
+  if (released) {
+    const wo = await workOrderByRef(released);
+    if (wo?.release) {
+      const parts = [`${wo.ref} released under licence ${wo.release.licence}.`];
+      if (wo.defectRef) {
+        const defect = defects.find((d) => d.ref === wo.defectRef);
+        if (defect) {
+          parts.push(
+            defect.status === "closed"
+              ? `${defect.ref} closed.`
+              : `${defect.ref} deferred under the MEL until ${defect.melDue ?? "—"}.`
+          );
+        }
+      }
+      const tail = await aircraftByTail(wo.tail);
+      if (tail) {
+        if (tail.status === "aog") {
+          const still = defects.filter((d) => d.tail === tail.tail && d.severity === "A" && d.status !== "closed");
+          if (still.length) {
+            parts.push(`${tail.tail} stays on ground: ${still.map((d) => `${d.ref} is still open`).join(", ")}.`);
+          }
+        } else {
+          parts.push(`${tail.tail} is serviceable.`);
+        }
+      }
+      banner = parts.join(" ");
+    }
+  }
   const canRaise = user?.role === "planner" || user?.role === "certifying";
   const canAssign = canRaise;
   const openCount = orders.filter((o) => o.state !== "released").length;
@@ -47,6 +79,14 @@ export default async function WorkOrders() {
       </div>
 
       <div className="space-y-6 px-4 py-6 md:px-8">
+        {banner ? (
+          <p role="status" className="rounded-lg border bg-card px-4 py-3 text-sm">
+            {banner}{" "}
+            <Link href="/work-orders" className="text-muted-foreground underline-offset-4 hover:underline">
+              Dismiss
+            </Link>
+          </p>
+        ) : null}
         {canRaise ? (
           <Card>
             <CardHeader>
