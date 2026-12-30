@@ -36,6 +36,10 @@ export type Defect = {
   melDue?: string;
   raisedBy?: string;
   raisedByRole?: string;
+  closedAt?: string;
+  closedBy?: string;
+  closedByLicence?: string;
+  deferredAt?: string;
 };
 
 export type HourLog = { tail: string; at: string; hours: number; cycles: number; by: string; byRole?: string };
@@ -59,6 +63,44 @@ export type WorkOrder = {
   createdAt: string;
   updatedAt: string;
   events: WorkOrderEvent[];
+  /** The release record: who signed it, under which licence, and what happened to the defect. */
+  release?: {
+    at: string;
+    by: string;
+    email: string;
+    role: string;
+    licence: string;
+    attestation: string;
+    outcome: "rectified" | "deferred";
+    melDue?: string | null;
+  } | null;
+};
+
+/**
+ * The audit trail is append-only. There is one writer (appendAudit) and no update or delete path
+ * anywhere in the app; the entries are the record, not a cache of it.
+ */
+export type AuditKind =
+  | "wo.raised"
+  | "wo.assigned"
+  | "wo.state"
+  | "wo.released"
+  | "defect.raised"
+  | "defect.closed"
+  | "defect.deferred"
+  | "tail.returned_to_service";
+
+export type AuditEntry = {
+  at: string;
+  kind: AuditKind;
+  tail: string;
+  woRef?: string | null;
+  defectRef?: string | null;
+  actor: string;
+  actorEmail: string;
+  role: string;
+  licence?: string | null;
+  summary: string;
 };
 
 /** Every document written by a visitor carries the scope it belongs to and its expiry. */
@@ -93,6 +135,11 @@ export async function ensureIndexes(db: Db): Promise<void> {
         { key: { owner: 1, state: 1, createdAt: 1 }, name: "owner_state_created" },
         { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: "ttl" },
       ]);
+      await db.collection("audit").createIndexes([
+        { key: { owner: 1, tail: 1, at: -1 }, name: "owner_tail_at" },
+        { key: { owner: 1, at: -1 }, name: "owner_at" },
+        { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: "ttl" },
+      ]);
       // A unique index on counters.key shipped for an hour and then left the collection unusable:
       // every counter document has no key, so the second one collides on null. Drop it if it exists.
       await db.collection("counters").dropIndex("key").catch(() => undefined);
@@ -103,7 +150,7 @@ export async function ensureIndexes(db: Db): Promise<void> {
       await db.collection("users").createIndexes([{ key: { email: 1 }, unique: true, name: "email" }]);
 
       // One-time sweep: the pre-session shared records belong to nobody and are read by no code path.
-      for (const name of ["aircraft", "defects", "hourLogs", "workOrders"]) {
+      for (const name of ["aircraft", "defects", "hourLogs", "workOrders", "audit"]) {
         await db.collection(name).deleteMany({ owner: { $exists: false } });
       }
     })().catch((err) => {
