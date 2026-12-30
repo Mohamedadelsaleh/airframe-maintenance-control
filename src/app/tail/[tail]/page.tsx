@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { aircraftByTail, defectsFor, hourLogs, workOrdersByDefect, workOrdersFor } from "@/lib/data";
+import { aircraftByTail, defectsFor, hourLogs, tailHistory, workOrdersByDefect, workOrdersFor } from "@/lib/data";
 import { currentUser, ROLE_LABEL } from "@/lib/auth";
 import { RaiseDefectForm } from "@/components/raise-defect-form";
 import { LogHoursForm } from "@/components/log-hours-form";
@@ -28,11 +28,12 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
   const canLog = user?.role === "engineer" || user?.role === "planner";
   const canOrder = user?.role === "planner" || user?.role === "certifying";
 
-  const [defects, logs, orders, orderByDefect] = await Promise.all([
+  const [defects, logs, orders, orderByDefect, history] = await Promise.all([
     defectsFor(tail),
     hourLogs(tail),
     workOrdersFor(tail),
     workOrdersByDefect(),
+    tailHistory(tail),
   ]);
   const toCheck = ac.aCheckDueHours - ac.hours;
   const due = dueLabel(daysUntil(ac.aCheckDueDate));
@@ -166,6 +167,30 @@ export default async function Tail({ params }: { params: Promise<{ tail: string 
                 <RaiseWorkOrderForm tail={ac.tail} />
               </div>
             ) : null}
+          </section>
+
+          <section className="space-y-3">
+            <h2 className="text-sm font-medium">History</h2>
+            {history.length ? (
+              <ol className="space-y-2 rounded-lg border bg-card p-4">
+                {history.map((h, i) => (
+                  <li key={i} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b pb-2 text-sm last:border-0 last:pb-0">
+                    <span className="text-muted-foreground tabular-nums text-xs">
+                      {h.at.slice(0, 16).replace("T", " ")}Z
+                    </span>
+                    <span>{h.summary}</span>
+                    <span className="text-muted-foreground text-xs">
+                      {h.actor} · {h.role}
+                      {h.licence ? ` · licence ${h.licence}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="text-muted-foreground rounded-lg border border-dashed px-4 py-3 text-sm">
+                Nothing recorded on this tail yet. Raising a defect or a work order starts its history.
+              </p>
+            )}
           </section>
 
           {canRaise ? (
